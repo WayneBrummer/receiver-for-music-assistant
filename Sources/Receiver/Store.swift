@@ -38,6 +38,7 @@ final class Store {
     /// Mirrors of the Mac player's state, so SwiftUI observes them.
     private(set) var localPlayerStatus: LocalPlayer.Status = .stopped
     private(set) var localOutputDevice: String?
+    private(set) var localPlayerError: String?
 
     /// Click results shown before the server confirms them; see `Optimistic`.
     private var optimistic = Optimistic()
@@ -72,6 +73,7 @@ final class Store {
             guard let self else { return }
             self.localPlayerStatus = self.localPlayer.status
             self.localOutputDevice = self.localPlayer.outputDevice
+            self.localPlayerError = self.localPlayer.lastError
         }
         outputWatcher.onChange = { [weak self] in self?.localPlayer.restart() }
         router.onChange = { [weak self] in self?.reconnect() }
@@ -97,8 +99,24 @@ final class Store {
     }
 
     var isDirect: Bool { if case .direct = route { true } else { false } }
+    /// For the Stats tab.
+    var routeDescription: String {
+        switch route {
+        case .direct(let url, true): "Home · \(url.absoluteString)"
+        case .direct(let url, false): "Online · \(url.absoluteString)"
+        case .homeAssistant(let url): "Via Home Assistant · \(url.absoluteString)"
+        case .offline: "Offline"
+        case nil: "Not resolved yet"
+        }
+    }
+    var localPlayerPID: Int32? { localPlayer.pid }
+    var relayPort: UInt16? { relay?.port }
+    var pendingPredictions: Int {
+        [optimistic.playState.count, optimistic.volume.count, optimistic.groupVolume.count, optimistic.shuffle.count,
+         optimistic.repeatMode.count, optimistic.crossfade.count, optimistic.favorite.count,
+         optimistic.track.count, optimistic.seek.count].reduce(0, +)
+    }
     var isLocal: Bool { if case .direct(_, local: true) = route { true } else { false } }
-    var localPlayerError: String? { localPlayer.lastError }
 
     /// The selected player is this Mac's own Sendspin speaker.
     var selectedIsThisMac: Bool {
@@ -148,11 +166,13 @@ final class Store {
             backend = b
             capabilities = b.capabilities
             status = .connected(b.label)
+            Diagnostics.shared.connected(server: b.serverDetails)
             refresh()
         } catch {
             guard !Task.isCancelled else { return }
             b.disconnect()
             status = .failed(error.localizedDescription)
+            Diagnostics.shared.disconnected(error.localizedDescription)
             scheduleRetry()
         }
     }
@@ -168,6 +188,7 @@ final class Store {
         b.onDisconnect = { [weak self] error in
             guard let self else { return }
             status = .failed(error?.localizedDescription ?? "Disconnected")
+            Diagnostics.shared.disconnected(error?.localizedDescription ?? "Disconnected")
             backend = nil
             scheduleRetry()
         }

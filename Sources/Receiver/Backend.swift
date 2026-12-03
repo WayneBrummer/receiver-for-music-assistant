@@ -10,6 +10,8 @@ protocol MusicBackend: AnyObject {
     var onDisconnect: ((Error?) -> Void)? { get set }
 
     var players: [Player] { get }
+    /// Server facts for the Stats tab (version, schema, …), learned while connecting.
+    var serverDetails: [String: String] { get }
     /// Bumped whenever queue contents may have changed, so queue views know to reload.
     var queueRevision: Int { get }
     func nowPlaying(for playerId: String) -> NowPlaying?

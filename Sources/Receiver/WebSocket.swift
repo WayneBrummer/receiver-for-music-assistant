@@ -29,6 +29,7 @@ final class WebSocket: Transport {
     func send(_ message: JSONDict) async throws {
         guard let task else { throw BackendError("Not connected") }
         let data = try JSONSerialization.data(withJSONObject: message)
+        Diagnostics.shared.sent(bytes: data.count)
         try await task.send(.string(String(decoding: data, as: UTF8.self)))
     }
 
@@ -46,6 +47,7 @@ final class WebSocket: Transport {
                 case .data(let d): data = d
                 @unknown default: continue
                 }
+                Diagnostics.shared.received(bytes: data.count)
                 if let obj = try? JSONSerialization.jsonObject(with: data) as? JSONDict {
                     onMessage?(obj)
                 }

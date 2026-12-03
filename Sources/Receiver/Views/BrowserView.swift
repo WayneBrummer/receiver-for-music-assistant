@@ -84,6 +84,13 @@ struct BrowserView: View {
     }
 }
 
+/// Spinner centred in the list area (both axes, so it stays centred in leading-aligned stacks).
+struct LoadingIndicator: View {
+    var body: some View {
+        ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// Centered icon + message used for empty/error states in the browser.
 struct EmptyState: View {
     let systemImage: String
@@ -128,7 +135,7 @@ struct ListView: View {
             } else if let error = state.error {
                 EmptyState(systemImage: "exclamationmark.triangle", text: error)
             } else {
-                ProgressView().controlSize(.small).frame(maxHeight: .infinity)
+                LoadingIndicator()
             }
         }
         .task(id: key) {
@@ -252,7 +259,7 @@ struct SearchView: View {
                 EmptyState(systemImage: "magnifyingglass", text: "Search Spotify, radio and your library")
             } else if results.isEmpty {
                 if remote.refreshing || submitted != query.trimmingCharacters(in: .whitespaces) {
-                    ProgressView().controlSize(.small).frame(maxHeight: .infinity)
+                    LoadingIndicator()
                 } else {
                     EmptyState(systemImage: "magnifyingglass", text: remote.error ?? "No matches")
                 }
@@ -315,7 +322,7 @@ struct QueueList: View {
                     .onAppear { if let current { proxy.scrollTo(current, anchor: .top) } }
                 }
             } else {
-                ProgressView().controlSize(.small).frame(maxHeight: .infinity)
+                LoadingIndicator()
             }
         }
         // Reload when the speaker, the current track, or the queue contents change.

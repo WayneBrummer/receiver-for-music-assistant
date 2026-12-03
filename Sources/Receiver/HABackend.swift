@@ -17,6 +17,7 @@ final class HABackend: MusicBackend {
     private var states: [String: JSONDict] = [:]
     private(set) var players: [Player] = []
     private(set) var queueRevision = 0
+    private(set) var serverDetails: [String: String] = [:]
 
     var onUpdate: (() -> Void)?
     var onDisconnect: ((Error?) -> Void)?
@@ -85,6 +86,19 @@ final class HABackend: MusicBackend {
 
     @discardableResult
     private func request(_ message: JSONDict) async throws -> Any? {
+        let label = [message.str("type"), message.str("domain"), message.str("service")].compactMap { $0 }.joined(separator: " ")
+        let start = ContinuousClock.now
+        do {
+            let result = try await send(message)
+            Diagnostics.shared.call(label, milliseconds: start.milliseconds, ok: true)
+            return result
+        } catch {
+            Diagnostics.shared.call(label, milliseconds: start.milliseconds, ok: false)
+            throw error
+        }
+    }
+
+    private func send(_ message: JSONDict) async throws -> Any? {
         nextId += 1
         let id = nextId
         var msg = message
@@ -112,6 +126,7 @@ final class HABackend: MusicBackend {
     private func handle(_ msg: JSONDict) {
         switch msg.str("type") {
         case "auth_required":
+            serverDetails = ["Server": "Home Assistant", "Version": msg.str("ha_version") ?? "?"]
             Task { try? await ws.send(["type": "auth", "access_token": token]) }
         case "auth_ok":
             authWaiter?.resume()
@@ -127,6 +142,7 @@ final class HABackend: MusicBackend {
                 resolve(id, .failure(BackendError(msg.dict("error")?.str("message") ?? "Home Assistant error")))
             }
         case "event":
+            Diagnostics.shared.event()
             guard let data = msg.dict("event")?.dict("data"),
                   let id = data.str("entity_id"), entityIds.contains(id)
             else { return }

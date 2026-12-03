@@ -15,6 +15,7 @@ final class MABackend: MusicBackend {
     private var rawQueues: [String: JSONDict] = [:]
     private(set) var players: [Player] = []
     private(set) var queueRevision = 0
+    private(set) var serverDetails: [String: String] = [:]
 
     var onUpdate: (() -> Void)?
     var onDisconnect: ((Error?) -> Void)?
@@ -69,6 +70,18 @@ final class MABackend: MusicBackend {
 
     @discardableResult
     private func rpc(_ command: String, _ args: JSONDict? = nil) async throws -> Any? {
+        let start = ContinuousClock.now
+        do {
+            let result = try await send(command, args)
+            Diagnostics.shared.call(command, milliseconds: start.milliseconds, ok: true)
+            return result
+        } catch {
+            Diagnostics.shared.call(command, milliseconds: start.milliseconds, ok: false)
+            throw error
+        }
+    }
+
+    private func send(_ command: String, _ args: JSONDict?) async throws -> Any? {
         nextId += 1
         let id = String(nextId)
         var msg: JSONDict = ["message_id": id, "command": command]
@@ -109,11 +122,19 @@ final class MABackend: MusicBackend {
             return
         }
         if msg["server_id"] != nil {
+            serverDetails = [
+                "Server": msg.str("name") ?? "Music Assistant",
+                "Version": msg.str("server_version") ?? "?",
+                "Schema": msg.str("schema_version") ?? "?",
+                "Server ID": String((msg.str("server_id") ?? "").prefix(8)),
+                "Home Assistant add-on": msg.bool("homeassistant_addon") == true ? "Yes" : "No",
+            ]
             serverInfoWaiter?.resume()
             serverInfoWaiter = nil
             return
         }
         guard let event = msg.str("event") else { return }
+        Diagnostics.shared.event()
         let objectId = msg.str("object_id")
         switch event {
         case "player_added", "player_updated":

@@ -78,6 +78,51 @@ struct ThemePreviewTests {
                 print("preview:", file.path)
             }
         }
+        // Loading state inside a playlist (leading-aligned column, as in the browser).
+        let loadingStore = Store(startServices: false)
+        let playlist = MediaItem(uri: "spotify://playlist/x", name: "Catchy Song Roulette", subtitle: nil, imageURL: nil,
+                                 kind: .playlist, itemId: "x", provider: "spotify", favorite: false)
+        let loading = VStack(alignment: .leading, spacing: 6) {
+            Text("‹ Catchy Song Roulette").font(HiFi.din(13)).foregroundStyle(HiFi.ivoryMuted)
+            ListView(key: .children(playlist)) { _ in }
+        }
+        .frame(width: 312, height: BrowserView.contentHeight)
+        .padding(14)
+        .background(Theme.receiver.faceplate)
+        .environment(loadingStore)
+        let loadingHost = NSHostingView(rootView: loading)
+        loadingHost.frame = NSRect(origin: .zero, size: loadingHost.fittingSize)
+        let loadingWindow = NSWindow(contentRect: loadingHost.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        loadingWindow.contentView = loadingHost
+        loadingHost.layoutSubtreeIfNeeded()
+        let loadingRep = try #require(loadingHost.bitmapImageRepForCachingDisplay(in: loadingHost.bounds))
+        loadingHost.cacheDisplay(in: loadingHost.bounds, to: loadingRep)
+        try loadingRep.representation(using: .png, properties: [:])?.write(to: out.appending(path: "loading.png"))
+
+        // Each Settings tab, as shown in the Settings window.
+        let settingsStore = Store(startServices: false)
+        settingsStore.attachForPreview(backend, label: "Online · ma.example.com")
+        let panes: [(String, AnyView)] = [
+            ("general", AnyView(GeneralSettings())), ("connection", AnyView(ConnectionSettings())),
+            ("speaker", AnyView(SpeakerSettings())), ("appearance", AnyView(AppearanceSettings())),
+            ("stats", AnyView(StatsSettings())),
+        ]
+        for (name, pane) in panes {
+            let host = NSHostingView(rootView: pane.environment(settingsStore).frame(width: 520))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+            host.setFrameSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let file = out.appending(path: "settings-\(name).png")
+            try rep.representation(using: .png, properties: [:])?.write(to: file)
+            print("preview:", file.path)
+        }
+
         // Settings → Appearance: theme cards + styled tooltip preview.
         Theme.current = .classicAmp
         let appearance = VStack(alignment: .leading, spacing: 14) {

@@ -15,6 +15,15 @@ enum ListKey: Hashable {
         }
     }
 
+    /// Human-readable name, for the Stats tab.
+    var title: String {
+        switch self {
+        case .section(let s): s.rawValue
+        case .children(let item): item.name
+        case .search(let q): "Search “\(q)”"
+        }
+    }
+
     static func == (a: ListKey, b: ListKey) -> Bool { a.identity == b.identity }
     func hash(into hasher: inout Hasher) { hasher.combine(identity) }
 }

@@ -74,6 +74,7 @@ final class LocalPlayer {
     }
 
     var isRunning: Bool { process?.isRunning == true }
+    var pid: Int32? { isRunning ? process?.processIdentifier : nil }
 
     private static let supportDir = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Receiver")
@@ -147,7 +148,8 @@ final class LocalPlayer {
     private func launch(path: String, args: [String]) {
         stop()
         guard FileManager.default.isExecutableFile(atPath: path) else {
-            lastError = "sendspin not found at \(path). Install: brew install uv && uv tool install sendspin"
+            lastError = "Sendspin isn't installed at \(path)"
+            onChange?()
             return
         }
         let p = Process()
@@ -180,8 +182,8 @@ final class LocalPlayer {
                 guard let self, self.process === proc else { return }
                 self.process = nil
                 self.status = .stopped
+                if proc.terminationStatus != 0 { self.lastError = "The player stopped unexpectedly (exit \(proc.terminationStatus))" }
                 self.onChange?()
-                if proc.terminationStatus != 0 { self.lastError = "sendspin exited (\(proc.terminationStatus))" }
             }
         }
         do {
@@ -197,7 +199,20 @@ final class LocalPlayer {
             lastError = nil
         } catch {
             lastError = error.localizedDescription
+            onChange?()
         }
+    }
+
+    /// Where `uv tool install sendspin` and Homebrew put the player.
+    static let candidatePaths = [
+        "\(NSHomeDirectory())/.local/bin/sendspin",
+        "/opt/homebrew/bin/sendspin",
+        "/usr/local/bin/sendspin",
+    ]
+
+    /// First installed copy of the player, if any.
+    static func findSendspin() -> String? {
+        candidatePaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     /// Appends to the log, starting fresh once it passes 1 MB.
