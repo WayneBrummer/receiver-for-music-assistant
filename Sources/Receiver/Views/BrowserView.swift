@@ -65,18 +65,21 @@ struct BrowserView: View {
                 } label: {
                     VStack(spacing: 4) {
                         LED(on: tab == t)
-                        Text(t.rawValue)
+                        Text(L(t.rawValue))
                             .font(HiFi.din(HiFi.theme.isMonospaced ? 10.5 : 12))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            // Keep each label at its natural width (long German words like
+                            // "Warteschlange") and share the leftover space between tabs.
+                            .fixedSize()
                             .foregroundStyle(tab == t ? HiFi.ivory : HiFi.ivoryMuted)
                     }
+                    .padding(.horizontal, 4)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                .tip(t.rawValue)
+                .tip(L(t.rawValue))
             }
         }
         .background(HiFi.rail, in: shape)
@@ -123,12 +126,12 @@ struct ListView: View {
         let state = store.library.state(key)
         VStack(spacing: 4) {
             if let items = state.items, items.count > 12 {
-                SearchField(text: $filter, prompt: "Filter \(items.count) items")
+                SearchField(text: $filter, prompt: L("Filter %d items", items.count))
             }
             if let items = state.items {
                 let shown = filter.isEmpty ? items : items.filter { $0.matches(filter) }
                 if shown.isEmpty {
-                    EmptyState(systemImage: "music.note", text: filter.isEmpty ? "Nothing here yet" : "No matches")
+                    EmptyState(systemImage: "music.note", text: filter.isEmpty ? L("Nothing here yet") : L("No matches"))
                 } else {
                     MediaRows(items: shown, open: open)
                 }
@@ -197,7 +200,7 @@ struct MediaRow: View {
                 }
                 .buttonStyle(PressableStyle())
                 .opacity(item.favorite || hovering ? 1 : 0)
-                .tip(item.favorite ? "Remove from Liked" : "Add to Liked")
+                .tip(item.favorite ? L("Remove from Liked") : L("Add to Liked"))
             }
             if item.isContainer {
                 Button { store.play(item) } label: {
@@ -207,7 +210,7 @@ struct MediaRow: View {
                         .background(.white.opacity(hovering ? 0.15 : 0), in: Circle())
                 }
                 .buttonStyle(PressableStyle())
-                .tip("Play all")
+                .tip(L("Play all"))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(HiFi.ivoryMuted.opacity(0.7))
@@ -219,13 +222,13 @@ struct MediaRow: View {
         .onTrackedHover { hovering = $0 }
         .onTapGesture { item.isContainer ? open(item) : store.play(item) }
         .contextMenu {
-            Button("Play now") { store.play(item, mode: .play) }
-            Button("Play next") { store.play(item, mode: .next) }
-            Button("Add to queue") { store.play(item, mode: .add) }
-            Button("Replace queue") { store.play(item, mode: .replace) }
+            Button(L("Play now")) { store.play(item, mode: .play) }
+            Button(L("Play next")) { store.play(item, mode: .next) }
+            Button(L("Add to queue")) { store.play(item, mode: .add) }
+            Button(L("Replace queue")) { store.play(item, mode: .replace) }
             if store.capabilities.favoriteAnyItem {
                 Divider()
-                Button(item.favorite ? "Remove from Liked" : "Add to Liked") { store.setFavorite(item, !item.favorite) }
+                Button(item.favorite ? L("Remove from Liked") : L("Add to Liked")) { store.setFavorite(item, !item.favorite) }
             }
         }
     }
@@ -245,7 +248,7 @@ struct SearchView: View {
         let localURIs = Set(local.map(\.uri))
         let results = local + (remote.items ?? []).filter { !localURIs.contains($0.uri) }
         VStack(spacing: 6) {
-            SearchField(text: $query, prompt: "Songs, radio stations, playlists…", autofocus: true)
+            SearchField(text: $query, prompt: L("Songs, radio stations, playlists…"), autofocus: true)
                 .onSubmit { submitted = query.trimmingCharacters(in: .whitespaces) }
                 .task(id: query) {
                     try? await Task.sleep(for: .milliseconds(250))
@@ -256,7 +259,7 @@ struct SearchView: View {
                     if submitted.count >= 2 { store.refreshList(.search(submitted)) }
                 }
             if query.trimmingCharacters(in: .whitespaces).count < 2 {
-                EmptyState(systemImage: "magnifyingglass", text: "Search Spotify, radio and your library")
+                EmptyState(systemImage: "magnifyingglass", text: L("Search Spotify, radio and your library"))
             } else if results.isEmpty {
                 if remote.refreshing || submitted != query.trimmingCharacters(in: .whitespaces) {
                     LoadingIndicator()
@@ -310,7 +313,7 @@ struct QueueList: View {
         let current = store.queueState?.currentIndex
         Group {
             if let items = store.queueEntries, items.isEmpty {
-                EmptyState(systemImage: "list.number", text: "The queue is empty")
+                EmptyState(systemImage: "list.number", text: L("The queue is empty"))
             } else if let items = store.queueEntries {
                 ScrollViewReader { proxy in
                     ScrollView {

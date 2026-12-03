@@ -78,6 +78,50 @@ struct ThemePreviewTests {
                 print("preview:", file.path)
             }
         }
+        // German: popover and the Connection/General settings tabs.
+        let germanStore = Store(startServices: false)
+        germanStore.settings.language = AppLanguage(code: "de")  // the setting drives Localizer
+        defer { germanStore.settings.language = .system }
+        germanStore.settings.themeID = .receiver
+        germanStore.attachForPreview(backend, label: "Online · ma.example.com")
+        let germanViews: [(String, AnyView)] = [
+            ("de-popover", AnyView(PopoverView().frame(width: 340))),
+            ("de-settings-general", AnyView(GeneralSettings().frame(width: 520))),
+            ("de-settings-connection", AnyView(ConnectionSettings().frame(width: 520))),
+            ("de-settings-speaker", AnyView(SpeakerSettings().frame(width: 520))),
+        ]
+        // Monospaced themes are the widest: check the German tabs there too.
+        let ampStore = Store(startServices: false)
+        ampStore.settings.themeID = .classicAmp
+        ampStore.attachForPreview(backend)
+        let ampHost = NSHostingView(rootView: PopoverView().frame(width: 340).environment(ampStore))
+        ampHost.frame = NSRect(x: 0, y: 0, width: 340, height: 640)
+        let ampWindow = NSWindow(contentRect: ampHost.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        ampWindow.contentView = ampHost
+        try await Task.sleep(for: .milliseconds(500))
+        ampHost.setFrameSize(ampHost.fittingSize)
+        ampHost.layoutSubtreeIfNeeded()
+        let ampRep = try #require(ampHost.bitmapImageRepForCachingDisplay(in: ampHost.bounds))
+        ampHost.cacheDisplay(in: ampHost.bounds, to: ampRep)
+        try ampRep.representation(using: .png, properties: [:])?.write(to: out.appending(path: "de-popover-classicAmp.png"))
+        ampStore.settings.themeID = .receiver
+        for (name, view) in germanViews {
+            let host = NSHostingView(rootView: view.environment(germanStore).environment(\.colorScheme, .dark))
+            host.appearance = NSAppearance(named: .darkAqua)
+            host.frame = NSRect(x: 0, y: 0, width: 340, height: 640)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            window.appearance = host.appearance
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(500))
+            host.setFrameSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?.write(to: out.appending(path: "\(name).png"))
+        }
+        germanStore.settings.language = .english
+
         // Loading state inside a playlist (leading-aligned column, as in the browser).
         let loadingStore = Store(startServices: false)
         let playlist = MediaItem(uri: "spotify://playlist/x", name: "Catchy Song Roulette", subtitle: nil, imageURL: nil,

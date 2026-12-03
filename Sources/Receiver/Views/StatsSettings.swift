@@ -12,17 +12,17 @@ struct StatsSettings: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             Form {
                 ForEach(sections(now: context.date), id: \.title) { section in
-                    Section(section.title) {
+                    Section(L(section.title)) {
                         ForEach(section.rows, id: \.0) { row in
-                            LabeledContent(row.0) {
+                            LabeledContent(L(row.0)) {
                                 Text(row.1).monospacedDigit().textSelection(.enabled).lineLimit(2)
                             }
                         }
                     }
                 }
-                Section("Recent calls") {
+                Section(L("Recent calls")) {
                     if diagnostics.recent.isEmpty {
-                        Text("No calls yet").foregroundStyle(.secondary)
+                        Text(L("No calls yet")).foregroundStyle(.secondary)
                     }
                     ForEach(diagnostics.recent.prefix(12)) { call in
                         HStack(spacing: 8) {
@@ -37,17 +37,17 @@ struct StatsSettings: View {
                 }
                 Section {
                     HStack {
-                        Button(copied ? "Copied" : "Copy report") {
+                        Button(copied ? L("Copied") : L("Copy report")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(report(now: .now), forType: .string)
                             copied = true
                         }
-                        Button("Open player log") { NSWorkspace.shared.open(LocalPlayer.logFile) }
+                        Button(L("Open player log")) { NSWorkspace.shared.open(LocalPlayer.logFile) }
                             .disabled(!FileManager.default.fileExists(atPath: LocalPlayer.logFile.path))
                         Spacer()
                     }
                 } footer: {
-                    Text("The report contains no tokens or secrets.").font(.caption).foregroundStyle(.secondary)
+                    Text(L("The report contains no tokens or secrets.")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
@@ -73,10 +73,10 @@ struct StatsSettings: View {
                 ("Route", store.routeDescription),
                 ("Connected for", d.connectedSince.map { duration(now.timeIntervalSince($0)) } ?? "—"),
                 ("Connections this session", "\(d.connects)"),
-                ("Last error", d.lastError ?? "None"),
+                ("Last error", d.lastError ?? L("None")),
             ] + d.server.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }),
             StatSection(title: "Network", rows: [
-                ("API calls", "\(d.calls) (\(d.failedCalls) failed)"),
+                ("API calls", L("%d (%d failed)", d.calls, d.failedCalls)),
                 ("Latency, last", d.latencies.first.map(ms) ?? "—"),
                 ("Latency, average", d.averageLatency.map(ms) ?? "—"),
                 ("Latency, p95", d.p95Latency.map(ms) ?? "—"),
@@ -86,25 +86,25 @@ struct StatsSettings: View {
                 ("Events received", "\(d.events)"),
             ]),
             StatSection(title: "Playback", rows: [
-                ("Speakers", "\(store.players.count) (\(store.players.filter(\.available).count) online)"),
+                ("Speakers", L("%d (%d online)", store.players.count, store.players.filter(\.available).count)),
                 ("Selected", player.map { "\($0.name) · \($0.state.rawValue)" } ?? "—"),
                 ("Player ID", player?.id ?? "—"),
                 ("Volume", player?.volumeLevel.map { "\($0)%" } ?? "—"),
-                ("Queue", queue.map { "\($0.queueId) · item \(($0.currentIndex ?? -1) + 1)" } ?? "—"),
+                ("Queue", queue.map { L("%@ · item %d", $0.queueId, ($0.currentIndex ?? -1) + 1) } ?? "—"),
                 ("Queue items loaded", store.queueEntries.map { "\($0.count)" } ?? "—"),
                 ("Instant updates waiting", "\(store.pendingPredictions)"),
             ]),
-            StatSection(title: "Library cache", rows: lists.isEmpty ? [("Lists", "None cached yet")] : lists.map { key, state in
-                (key.title, "\(state.items?.count ?? 0) items" + (state.refreshing ? " · refreshing" : "")
+            StatSection(title: "Library cache", rows: lists.isEmpty ? [("Lists", L("None cached yet"))] : lists.map { key, state in
+                (key.title, L("%d items", state.items?.count ?? 0) + (state.refreshing ? L(" · refreshing") : "")
                     + (state.error.map { " · \($0)" } ?? ""))
             }),
             StatSection(title: "Mac speaker", rows: [
-                ("Enabled", store.settings.localPlayerEnabled ? "Yes" : "No"),
+                ("Enabled", store.settings.localPlayerEnabled ? L("Yes") : L("No")),
                 ("Status", "\(store.localPlayerStatus)"),
                 ("Output", store.localOutputDevice ?? "—"),
-                ("Player process", store.localPlayerPID.map { "PID \($0)" } ?? "Not running"),
-                ("Relay", store.relayPort.map { "127.0.0.1:\($0)" } ?? "Not used"),
-                ("Last error", store.localPlayerError ?? "None"),
+                ("Player process", store.localPlayerPID.map { "PID \($0)" } ?? L("Not running")),
+                ("Relay", store.relayPort.map { "127.0.0.1:\($0)" } ?? L("Not used")),
+                ("Last error", store.localPlayerError ?? L("None")),
             ]),
             StatSection(title: "App", rows: [
                 ("Version", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"),
@@ -118,10 +118,10 @@ struct StatsSettings: View {
 
     private var statusText: String {
         switch store.status {
-        case .connecting: "Connecting"
-        case .connected(let label): "Connected · \(label)"
-        case .failed(let message): "Failed · \(message)"
-        case .notConfigured: "Not set up"
+        case .connecting: L("Connecting")
+        case .connected(let label): L("Connected · %@", label)
+        case .failed(let message): L("Failed · %@", message)
+        case .notConfigured: L("Not set up")
         }
     }
 

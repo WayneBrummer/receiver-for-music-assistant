@@ -15,24 +15,24 @@ struct PopoverView: View {
                     ZoneRow(player: player)
                     BrowserView()
                 } else {
-                    placeholder("No speakers are online. Turn one on, or enable \"Play on this Mac\" in Settings.",
+                    placeholder(L("No speakers are online. Turn one on, or enable \"Play on this Mac\" in Settings."),
                                 systemImage: "hifispeaker.slash")
                 }
             case .connecting:
                 DisplayGlass {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Connecting…").font(HiFi.din(16)).foregroundStyle(HiFi.displayText).phosphorGlow()
-                        Text("Looking for Music Assistant").font(HiFi.din(12)).foregroundStyle(HiFi.displayTextDim)
+                        Text(L("Connecting…")).font(HiFi.din(16)).foregroundStyle(HiFi.displayText).phosphorGlow()
+                        Text(L("Looking for Music Assistant")).font(HiFi.din(12)).foregroundStyle(HiFi.displayTextDim)
                     }
                     .frame(height: 84, alignment: .topLeading)
                 }
             case .failed(let msg):
                 placeholder(msg, systemImage: "wifi.exclamationmark") {
-                    Button("Try again") { store.reconnect(force: true) }.buttonStyle(PillButtonStyle())
+                    Button(L("Try again")) { store.reconnect(force: true) }.buttonStyle(PillButtonStyle())
                 }
             case .notConfigured:
-                placeholder("Add your Music Assistant address and token to start.", systemImage: "music.note.house") {
-                    Button("Open Settings") { openSettingsWindow() }.buttonStyle(PillButtonStyle())
+                placeholder(L("Add your Music Assistant address and token to start."), systemImage: "music.note.house") {
+                    Button(L("Open Settings")) { openSettingsWindow() }.buttonStyle(PillButtonStyle())
                 }
             }
         }
@@ -43,8 +43,9 @@ struct PopoverView: View {
         .themedColorScheme(HiFi.theme)
         .environment(\.tooltipStyle, store.settings.tooltipStyle)
         .overlayPreferenceValue(TipKey.self) { TooltipLayer(tips: $0) }
-        // Rebuild every view when the theme changes (tokens are read from `Theme.current`).
-        .id(store.settings.themeID)
+        .environment(\.locale, Localizer.locale)
+        // Rebuild every view when the theme or language changes (both are read from globals).
+        .id("\(store.settings.themeID.rawValue)-\(store.settings.language.code)")
         .overlay(alignment: .bottom) { toast }
         .overlay(alignment: .bottom) { notice }
     }
@@ -56,13 +57,13 @@ struct PopoverView: View {
             Text(statusLabel)
                 .font(HiFi.din(12))
                 .foregroundStyle(HiFi.ivoryMuted)
-                .tip(store.isLocal ? "Connected directly on your home network"
-                      : store.isDirect ? "Connected to Music Assistant over the internet"
-                      : "Connected through Home Assistant (some features unavailable)")
+                .tip(store.isLocal ? L("Connected directly on your home network")
+                      : store.isDirect ? L("Connected to Music Assistant over the internet")
+                      : L("Connected through Home Assistant (some features unavailable)"))
             Spacer()
-            IconButton(systemImage: "arrow.clockwise", help: "Reconnect") { store.reconnect(force: true) }
-            IconButton(systemImage: "gearshape", help: "Settings") { openSettingsWindow() }
-            IconButton(systemImage: "power", help: "Quit") { NSApp.terminate(nil) }
+            IconButton(systemImage: "arrow.clockwise", help: L("Reconnect")) { store.reconnect(force: true) }
+            IconButton(systemImage: "gearshape", help: L("Settings")) { openSettingsWindow() }
+            IconButton(systemImage: "power", help: L("Quit")) { NSApp.terminate(nil) }
         }
     }
 
@@ -77,10 +78,10 @@ struct PopoverView: View {
 
     private var statusLabel: String {
         switch store.status {
-        case .connected: store.isLocal ? "Home" : store.isDirect ? "Online" : "Via Home Assistant"
-        case .connecting: "Connecting"
-        case .failed: "Offline"
-        case .notConfigured: "Not set up"
+        case .connected: store.isLocal ? L("Home") : store.isDirect ? L("Online") : L("Via Home Assistant")
+        case .connecting: L("Connecting")
+        case .failed: L("Offline")
+        case .notConfigured: L("Not set up")
         }
     }
 
@@ -163,12 +164,12 @@ struct DisplayPanel: View {
                     Artwork(url: np?.imageURL, size: 58, corner: 4)
                         .opacity(np == nil ? 0.5 : 0.95)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(np?.title ?? "Nothing playing")
+                        Text(np?.title ?? L("Nothing playing"))
                             .font(HiFi.din(16))
                             .foregroundStyle(HiFi.displayText)
                             .phosphorGlow()
                             .lineLimit(1)
-                        Text(np?.artist ?? "Choose a song or station below")
+                        Text(np?.artist ?? L("Choose a song or station below"))
                             .font(HiFi.din(12))
                             .foregroundStyle(HiFi.displayTextDim)
                             .lineLimit(1)
@@ -186,19 +187,19 @@ struct DisplayPanel: View {
     @ViewBuilder private var statusLine: some View {
         HStack(spacing: 6) {
             if let vol = store.volumeReadout {
-                Text("Volume").foregroundStyle(HiFi.displayTextDim)
+                Text(L("Volume")).foregroundStyle(HiFi.displayTextDim)
                 SegmentBar(fraction: Double(vol) / 100, segments: 14, height: 5)
                     .frame(width: 84)
                 Text("\(vol)").foregroundStyle(HiFi.displayText).phosphorGlow()
             } else if store.selectedIsThisMac {
                 switch store.localPlayerStatus {
                 case .connecting, .stopped:
-                    Text("Connecting this Mac…")
+                    Text(L("Connecting this Mac…"))
                 case .buffering where player.state == .playing:
-                    Text("Buffering…")
+                    Text(L("Buffering…"))
                 case .buffering, .connected, .playing:
                     Image(systemName: outputIcon(store.localOutputDevice))
-                    Text(store.localOutputDevice ?? "This Mac")
+                    Text(store.localOutputDevice ?? L("This Mac"))
                 }
             } else {
                 let extra = player.groupMembers.filter { $0 != player.id }.count
@@ -219,7 +220,7 @@ struct DisplayPanel: View {
                 SegmentBar(fraction: pos / duration) { store.send(.seek($0 * duration)) }
                 Text(formatTime(duration)).frame(width: 34, alignment: .trailing)
             } else {
-                Text(np == nil ? "" : "Live").frame(width: 34, alignment: .leading)
+                Text(np == nil ? "" : L("Live")).frame(width: 34, alignment: .leading)
                 SegmentBar(fraction: np == nil ? 0 : 1)
                     .opacity(np == nil ? 1 : 0.45)
                 Text("").frame(width: 34)
@@ -255,12 +256,12 @@ struct TransportKeys: View {
         let boxy = HiFi.theme.cornerRadius < 4
         HStack(spacing: 0) {
             FaceplateKey(systemImage: liked ? "heart.fill" : "heart",
-                         help: liked ? "Remove from Liked" : "Add to Liked") { store.toggleFavoriteCurrent() }
-            FaceplateKey(systemImage: "shuffle", led: q?.shuffle == true, help: "Shuffle") {
+                         help: liked ? L("Remove from Liked") : L("Add to Liked")) { store.toggleFavoriteCurrent() }
+            FaceplateKey(systemImage: "shuffle", led: q?.shuffle == true, help: L("Shuffle")) {
                 store.send(.shuffle(!(q?.shuffle ?? false)))
             }
             Spacer()
-            FaceplateKey(systemImage: "backward.fill", size: 15, help: "Previous") { store.send(.previous) }
+            FaceplateKey(systemImage: "backward.fill", size: 15, help: L("Previous")) { store.send(.previous) }
             Button { store.send(.playPause) } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 18, weight: .medium))
@@ -280,15 +281,15 @@ struct TransportKeys: View {
             }
             .buttonStyle(PressableStyle())
             .padding(.horizontal, 6)
-            .tip(playing ? "Pause" : "Play")
-            FaceplateKey(systemImage: "forward.fill", size: 15, help: "Next") { store.send(.next) }
+            .tip(playing ? L("Pause") : L("Play"))
+            FaceplateKey(systemImage: "forward.fill", size: 15, help: L("Next")) { store.send(.next) }
             Spacer()
             FaceplateKey(systemImage: q?.repeatMode == "one" ? "repeat.1" : "repeat",
-                         led: q.map { $0.repeatMode != "off" } ?? false, help: "Repeat") {
+                         led: q.map { $0.repeatMode != "off" } ?? false, help: L("Repeat")) {
                 store.send(.repeatMode(nextRepeat(q?.repeatMode)))
             }
             if store.capabilities.crossfade {
-                FaceplateKey(systemImage: "arrow.triangle.merge", led: q?.crossfade == true, help: "Crossfade") {
+                FaceplateKey(systemImage: "arrow.triangle.merge", led: q?.crossfade == true, help: L("Crossfade")) {
                     store.send(.crossfade(!(q?.crossfade ?? false)))
                 }
             } else {
@@ -322,7 +323,7 @@ struct ZoneRow: View {
                 }
                 PlayerMenu(player: player, memberCount: members.count)
                 Spacer(minLength: 0)
-                FaceplateKey(systemImage: "hifispeaker.2", led: grouping, help: "Group speakers") {
+                FaceplateKey(systemImage: "hifispeaker.2", led: grouping, help: L("Group speakers")) {
                     grouping.toggle()
                 }
             }
@@ -338,13 +339,13 @@ struct ZoneRow: View {
                                     Image(systemName: "minus.circle").foregroundStyle(HiFi.ivoryMuted)
                                 }
                                 .buttonStyle(PressableStyle())
-                                .tip("Remove \(m.name) from the group")
+                                .tip(L("Remove %@ from the group", m.name))
                             }
                             VolumeSlider(value: m.volume) { store.send(.volume($0), to: m.id) }
                         }
                     }
                     if !others.isEmpty {
-                        Text("Add a speaker")
+                        Text(L("Add a speaker"))
                             .font(HiFi.din(11))
                             .foregroundStyle(HiFi.ivoryMuted)
                             .padding(.top, members.isEmpty ? 0 : 4)
@@ -363,7 +364,7 @@ struct ZoneRow: View {
                         }
                     }
                     if members.isEmpty && others.isEmpty {
-                        Text("No other speakers are online").font(.system(size: 11)).foregroundStyle(HiFi.ivoryMuted)
+                        Text(L("No other speakers are online")).font(.system(size: 11)).foregroundStyle(HiFi.ivoryMuted)
                     }
                 }
                 .padding(12)
@@ -389,7 +390,7 @@ struct PlayerMenu: View {
                     if p.id == player.id {
                         Label(p.name, systemImage: "checkmark")
                     } else if !p.available {
-                        Label("\(p.name) (offline)", systemImage: "hifispeaker.slash")
+                        Label(L("%@ (offline)", p.name), systemImage: "hifispeaker.slash")
                     } else {
                         Label(p.name, systemImage: p.state == .playing ? "speaker.wave.2" : "hifispeaker")
                     }
@@ -407,7 +408,7 @@ struct PlayerMenu: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(HiFi.ivoryMuted)
                 }
-                Text(memberCount > 0 ? "Grouped with \(memberCount) more" : "Speaker")
+                Text(memberCount > 0 ? L("Grouped with %d more", memberCount) : L("Speaker"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(HiFi.ivoryMuted)
             }
@@ -417,7 +418,7 @@ struct PlayerMenu: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .tip("Choose a speaker")
+        .tip(L("Choose a speaker"))
     }
 }
 

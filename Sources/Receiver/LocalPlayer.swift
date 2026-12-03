@@ -148,7 +148,7 @@ final class LocalPlayer {
     private func launch(path: String, args: [String]) {
         stop()
         guard FileManager.default.isExecutableFile(atPath: path) else {
-            lastError = "Sendspin isn't installed at \(path)"
+            lastError = L("Sendspin isn't installed at %@", path)
             onChange?()
             return
         }
@@ -182,7 +182,7 @@ final class LocalPlayer {
                 guard let self, self.process === proc else { return }
                 self.process = nil
                 self.status = .stopped
-                if proc.terminationStatus != 0 { self.lastError = "The player stopped unexpectedly (exit \(proc.terminationStatus))" }
+                if proc.terminationStatus != 0 { self.lastError = L("The player stopped unexpectedly (exit %d)", Int(proc.terminationStatus)) }
                 self.onChange?()
             }
         }

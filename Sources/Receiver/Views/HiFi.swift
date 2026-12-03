@@ -177,10 +177,10 @@ struct VolumeKnob: View {
                 preview = nil
             }
         })
-        .tip("Volume: drag up or down, or scroll")
+        .tip(L("Volume: drag up or down, or scroll"))
         .accessibilityElement()
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(value) percent")
+        .accessibilityLabel(L("Volume"))
+        .accessibilityValue(L("%d percent", value))
         .accessibilityAdjustableAction { direction in
             guard let level else { return }
             onCommit(min(max(level + (direction == .increment ? 5 : -5), 0), 100))

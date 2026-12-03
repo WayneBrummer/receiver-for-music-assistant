@@ -1,0 +1,2 @@
+NSLocationWhenInUseUsageDescription = "Wird nur verwendet, um den WLAN-Namen zu lesen, damit Receiver erkennt, wann du zu Hause bist.";
+NSLocalNetworkUsageDescription = "Verbindet sich mit Music Assistant in deinem Heimnetz.";

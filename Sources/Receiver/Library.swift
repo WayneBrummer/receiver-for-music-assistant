@@ -18,9 +18,9 @@ enum ListKey: Hashable {
     /// Human-readable name, for the Stats tab.
     var title: String {
         switch self {
-        case .section(let s): s.rawValue
+        case .section(let s): L(s.rawValue)
         case .children(let item): item.name
-        case .search(let q): "Search “\(q)”"
+        case .search(let q): L("Search “%@”", q)
         }
     }
 

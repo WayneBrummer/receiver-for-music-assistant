@@ -16,22 +16,25 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $pane) {
             GeneralSettings()
-                .tabItem { Label("General", systemImage: "gearshape") }
+                .tabItem { Label(L("General"), systemImage: "gearshape") }
                 .tag(Pane.general)
             ConnectionSettings()
-                .tabItem { Label("Connection", systemImage: "network") }
+                .tabItem { Label(L("Connection"), systemImage: "network") }
                 .tag(Pane.connection)
             SpeakerSettings()
-                .tabItem { Label("Speaker", systemImage: "hifispeaker") }
+                .tabItem { Label(L("Speaker"), systemImage: "hifispeaker") }
                 .tag(Pane.speaker)
             AppearanceSettings()
-                .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tabItem { Label(L("Appearance"), systemImage: "paintpalette") }
                 .tag(Pane.appearance)
             StatsSettings()
-                .tabItem { Label("Stats", systemImage: "chart.bar.xaxis") }
+                .tabItem { Label(L("Stats"), systemImage: "chart.bar.xaxis") }
                 .tag(Pane.stats)
         }
         .frame(width: 520)
+        .environment(\.locale, Localizer.locale)
+        // Translations are read from a global; rebuild when the language changes.
+        .id(store.settings.language)
     }
 }
 
@@ -45,14 +48,20 @@ struct GeneralSettings: View {
         @Bindable var settings = store.settings
         Form {
             Section {
-                Toggle("Open Receiver when you log in", isOn: $launchAtLogin)
+                Picker(L("Language"), selection: $settings.language) {
+                    ForEach(AppLanguage.choices) { Text($0.title).tag($0) }
+                }
+                Toggle(L("Open Receiver when you log in"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { settings.launchAtLogin = launchAtLogin }
+            } footer: {
+                Text(L("Receiver follows your Mac's language unless you choose one here."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Keyboard shortcuts in every app", isOn: $settings.hotKeysEnabled)
+                Toggle(L("Keyboard shortcuts in every app"), isOn: $settings.hotKeysEnabled)
                     .onChange(of: settings.hotKeysEnabled) { store.updateHotKeys() }
                 ForEach(shortcuts, id: \.keys) { shortcut in
-                    LabeledContent(shortcut.action) {
+                    LabeledContent(L(shortcut.action)) {
                         HStack(spacing: 3) {
                             ForEach(["⌃", "⌥"] + shortcut.keys, id: \.self) { KeyCap($0) }
                         }
@@ -60,18 +69,18 @@ struct GeneralSettings: View {
                     .opacity(settings.hotKeysEnabled ? 1 : 0.4)
                 }
             } header: {
-                Text("Shortcuts")
+                Text(L("Shortcuts"))
             } footer: {
-                Text("Media keys (⏮ ⏯ ⏭) also work while Receiver is the Now Playing app.")
+                Text(L("Media keys (⏮ ⏯ ⏭) also work while Receiver is the Now Playing app."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
-                LabeledContent("Source code") {
-                    Link("github.com/WayneBrummer/receiver-for-music-assistant",
+            Section(L("About")) {
+                LabeledContent(L("Version"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
+                LabeledContent(L("Source code")) {
+                    Link(L("github.com/WayneBrummer/receiver-for-music-assistant"),
                          destination: URL(string: "https://github.com/WayneBrummer/receiver-for-music-assistant")!)
                 }
-                LabeledContent("License", value: "MIT")
+                LabeledContent(L("License"), value: "MIT")
             }
         }
         .formStyle(.grouped)
@@ -90,7 +99,7 @@ private struct KeyCap: View {
     init(_ label: String) { self.label = label }
 
     var body: some View {
-        Text(label)
+        Text(L(label))
             .font(.system(size: 11, weight: .medium))
             .padding(.horizontal, 6)
             .frame(minWidth: 22, minHeight: 20)
@@ -114,65 +123,65 @@ struct ConnectionSettings: View {
             }
 
             Section {
-                AddressField(title: "Address", text: $settings.maURL, prompt: "http://192.168.1.10:8095",
-                             unreachableNote: "Not reachable from this network. That's expected when you're away.")
-                SecretField(title: "Token", text: $settings.maToken, prompt: "Paste a Music Assistant token")
+                AddressField(title: L("Address"), text: $settings.maURL, prompt: L("http://192.168.1.10:8095"),
+                             unreachableNote: L("Not reachable from this network. That's expected when you're away."))
+                SecretField(title: L("Token"), text: $settings.maToken, prompt: L("Paste a Music Assistant token"))
             } header: {
-                Text("Music Assistant at home")
+                Text(L("Music Assistant at home"))
             } footer: {
-                Text("Create a token in Music Assistant under Settings → Profile → Tokens.")
+                Text(L("Create a token in Music Assistant under Settings → Profile → Tokens."))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
                 WiFiList(names: $settings.homeSSIDs)
             } header: {
-                Text("Home Wi-Fi")
+                Text(L("Home Wi-Fi"))
             } footer: {
-                Text("Optional. On these networks Receiver connects to the home address straight away.")
+                Text(L("Optional. On these networks Receiver connects to the home address straight away."))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
-                AddressField(title: "Public address", text: $settings.maPublicURL, prompt: "https://ma.example.com",
+                AddressField(title: L("Public address"), text: $settings.maPublicURL, prompt: L("https://ma.example.com"),
                              secret: settings.maGateSecret, timeout: 4,
-                             unreachableNote: "Not reachable. Check the address, and the header secret if your proxy needs one.")
-                SecretField(title: "Header secret", text: $settings.maGateSecret, prompt: "Optional")
+                             unreachableNote: L("Not reachable. Check the address, and the header secret if your proxy needs one."))
+                SecretField(title: L("Header secret"), text: $settings.maGateSecret, prompt: L("Optional"))
                 HStack {
-                    Button(settings.maGateSecret.isEmpty ? "Generate secret" : "Copy secret") {
+                    Button(settings.maGateSecret.isEmpty ? L("Generate secret") : L("Copy secret")) {
                         if settings.maGateSecret.isEmpty { settings.maGateSecret = ProxyGate.generateSecret() }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(settings.maGateSecret, forType: .string)
                         secretCopied = true
                     }
                     if secretCopied {
-                        Label("Copied", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                        Label(L("Copied"), systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Link("Proxy setup guide",
+                    Link(L("Proxy setup guide"),
                          destination: URL(string: "https://github.com/WayneBrummer/receiver-for-music-assistant#set-up")!)
                         .font(.caption)
                 }
             } header: {
-                Text("Away from home")
+                Text(L("Away from home"))
             } footer: {
-                Text("Music Assistant behind your reverse proxy. Uses the token above. The secret is sent as \(ProxyGate.headerName), only to this address.")
+                Text(L("Music Assistant behind your reverse proxy. Uses the token above. The secret is sent as %@, only to this address.", ProxyGate.headerName))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
-                AddressField(title: "Address", text: $settings.haURL, prompt: "https://ha.example.com", timeout: 4,
-                             unreachableNote: "Not reachable.", probe: .homeAssistant)
-                SecretField(title: "Token", text: $settings.haToken, prompt: "Long-lived access token")
+                AddressField(title: L("Address"), text: $settings.haURL, prompt: L("https://ha.example.com"), timeout: 4,
+                             unreachableNote: L("Not reachable."), probe: .homeAssistant)
+                SecretField(title: L("Token"), text: $settings.haToken, prompt: L("Long-lived access token"))
                 if !settings.haToken.isEmpty, settings.haToken == settings.maToken {
-                    Label("This is the Music Assistant token. Home Assistant needs its own: Profile → Security → Long-lived access tokens.",
+                    Label(L("This is the Music Assistant token. Home Assistant needs its own: Profile → Security → Long-lived access tokens."),
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
                 }
             } header: {
-                Text("Home Assistant fallback")
+                Text(L("Home Assistant fallback"))
             } footer: {
-                Text("Optional. Used when Music Assistant can't be reached, with fewer features.")
+                Text(L("Optional. Used when Music Assistant can't be reached, with fewer features."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -209,7 +218,7 @@ private struct ConnectionBanner: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
             }
             Spacer()
-            Button("Reconnect") { store.reconnect(force: true) }
+            Button(L("Reconnect")) { store.reconnect(force: true) }
                 .disabled(store.status == .connecting)
         }
         .padding(.vertical, 2)
@@ -227,19 +236,19 @@ private struct ConnectionBanner: View {
 
     private var title: String {
         switch store.status {
-        case .connecting: "Connecting…"
-        case .connected: store.isLocal ? "Connected at home" : store.isDirect ? "Connected over the internet" : "Connected via Home Assistant"
-        case .failed: "Not connected"
-        case .notConfigured: "Not set up yet"
+        case .connecting: L("Connecting…")
+        case .connected: store.isLocal ? L("Connected at home") : store.isDirect ? L("Connected over the internet") : L("Connected via Home Assistant")
+        case .failed: L("Not connected")
+        case .notConfigured: L("Not set up yet")
         }
     }
 
     private var detail: String {
         switch store.status {
-        case .connecting: "Trying your home address, then the public address."
-        case .connected(let label): store.isDirect || store.isLocal ? label : "\(label). Some features need a direct connection."
+        case .connecting: L("Trying your home address, then the public address.")
+        case .connected(let label): store.isDirect || store.isLocal ? label : L("%@. Some features need a direct connection.", label)
         case .failed(let message): message
-        case .notConfigured: "Enter your Music Assistant address and token below."
+        case .notConfigured: L("Enter your Music Assistant address and token below.")
         }
     }
 }
@@ -288,8 +297,8 @@ private struct AddressField: View {
 
     private var note: String? {
         switch check {
-        case .ok: "Reachable"
-        case .invalid: "Enter a full address starting with http:// or https://"
+        case .ok: L("Reachable")
+        case .invalid: L("Enter a full address starting with http:// or https://")
         case .unreachable: unreachableNote
         case .idle, .checking: nil
         }
@@ -351,7 +360,7 @@ private struct SecretField: View {
                     Image(systemName: revealed ? "eye.slash" : "eye").frame(width: 16)
                 }
                 .buttonStyle(.borderless)
-                .help(revealed ? "Hide" : "Show")
+                .help(revealed ? L("Hide") : L("Show"))
             }
         }
     }
@@ -371,7 +380,7 @@ private struct WiFiList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if list.isEmpty {
-                Text("No networks added").foregroundStyle(.secondary)
+                Text(L("No networks added")).foregroundStyle(.secondary)
             } else {
                 FlowLayout(spacing: 6) {
                     ForEach(list, id: \.self) { name in
@@ -381,7 +390,7 @@ private struct WiFiList: View {
                             Button { remove(name) } label: { Image(systemName: "xmark.circle.fill") }
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(.secondary)
-                                .help("Remove \(name)")
+                                .help(L("Remove %@", name))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.quaternary, in: Capsule())
@@ -390,9 +399,9 @@ private struct WiFiList: View {
             }
             HStack {
                 if let current, !list.contains(current) {
-                    Button("Add “\(current)”") { add(current) }
+                    Button(L("Add “%@”", current)) { add(current) }
                 } else if current == nil, locationStatus != .authorizedAlways {
-                    Button("Allow Receiver to see the Wi-Fi name") {
+                    Button(L("Allow Receiver to see the Wi-Fi name")) {
                         location.requestWhenInUseAuthorization()
                     }
                     .help("macOS only shares the Wi-Fi name with apps that have Location access. Without it, Receiver checks the home address instead.")
@@ -457,10 +466,10 @@ struct SpeakerSettings: View {
         @Bindable var settings = store.settings
         Form {
             Section {
-                Toggle("Play on this Mac", isOn: $settings.localPlayerEnabled)
+                Toggle(L("Play on this Mac"), isOn: $settings.localPlayerEnabled)
                     .onChange(of: settings.localPlayerEnabled) { store.updateLocalPlayer() }
-                LabeledContent("Status") { statusView }
-                TextField("Speaker name", text: $settings.localPlayerName, prompt: Text("MacBook"))
+                LabeledContent(L("Status")) { statusView }
+                TextField(L("Speaker name"), text: $settings.localPlayerName, prompt: Text(L("MacBook")))
                     .onChange(of: settings.localPlayerName) {
                         nameApply?.cancel()
                         nameApply = Task {
@@ -470,13 +479,13 @@ struct SpeakerSettings: View {
                         }
                     }
             } footer: {
-                Text("Your Mac shows up as a Music Assistant speaker and plays through the current macOS output: speakers, AirPlay or Bluetooth.")
+                Text(L("Your Mac shows up as a Music Assistant speaker and plays through the current macOS output: speakers, AirPlay or Bluetooth."))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             if !installed {
-                Section("Install the player") {
-                    Text("Receiver uses the official Sendspin player. Install it once in Terminal:")
+                Section(L("Install the player")) {
+                    Text(L("Receiver uses the official Sendspin player. Install it once in Terminal:"))
                         .font(.callout)
                     HStack {
                         Text(installCommand)
@@ -485,25 +494,25 @@ struct SpeakerSettings: View {
                             .padding(6)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                        Button(copied ? "Copied" : "Copy") {
+                        Button(copied ? L("Copied") : L("Copy")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(installCommand, forType: .string)
                             copied = true
                         }
                     }
-                    Button("Check again") { locate() }
+                    Button(L("Check again")) { locate() }
                 }
             }
 
-            Section("Advanced") {
-                LabeledContent("Player location") {
+            Section(L("Advanced")) {
+                LabeledContent(L("Player location")) {
                     HStack {
-                        TextField("Player location", text: $settings.sendspinPath)
+                        TextField(L("Player location"), text: $settings.sendspinPath)
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .multilineTextAlignment(.leading)
                             .truncationMode(.head)
-                        Button("Find") { locate() }
+                        Button(L("Find")) { locate() }
                     }
                 }
             }
@@ -517,22 +526,22 @@ struct SpeakerSettings: View {
         let s = store.settings
         HStack(spacing: 6) {
             if !s.localPlayerEnabled {
-                Text("Off").foregroundStyle(.secondary)
+                Text(L("Off")).foregroundStyle(.secondary)
             } else if let error = store.localPlayerError, store.localPlayerStatus == .stopped {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Text(error).foregroundStyle(.secondary)
             } else {
                 switch store.localPlayerStatus {
                 case .stopped:
-                    Text(store.isDirect ? "Starting…" : "Waits for a direct Music Assistant connection")
+                    Text(store.isDirect ? L("Starting…") : L("Waits for a direct Music Assistant connection"))
                         .foregroundStyle(.secondary)
                 case .connecting:
                     ProgressView().controlSize(.small)
-                    Text("Connecting to Music Assistant…")
+                    Text(L("Connecting to Music Assistant…"))
                 case .connected, .buffering, .playing:
                     Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(.green)
-                    Text(store.localPlayerStatus == .playing ? "Playing on \(store.localOutputDevice ?? "this Mac")"
-                         : "Ready on \(store.localOutputDevice ?? "this Mac")")
+                    Text(store.localPlayerStatus == .playing ? L("Playing on %@", store.localOutputDevice ?? L("this Mac"))
+                         : L("Ready on %@", store.localOutputDevice ?? L("this Mac")))
                 }
             }
         }
@@ -568,12 +577,12 @@ struct AppearanceSettings: View {
                 }
                 .padding(.vertical, 4)
             } header: {
-                Text("Theme")
+                Text(L("Theme"))
             } footer: {
                 Text(themeDescription(settings.themeID)).font(.caption).foregroundStyle(.secondary)
             }
-            Section("Tooltips") {
-                Picker("Tooltips", selection: $settings.tooltipStyle) {
+            Section(L("Tooltips")) {
+                Picker(L("Tooltips"), selection: $settings.tooltipStyle) {
                     ForEach(TooltipStyle.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -590,10 +599,10 @@ struct AppearanceSettings: View {
 
     private func themeDescription(_ id: Theme.ID) -> String {
         switch id {
-        case .receiver: "Graphite faceplate with an amber glowing display."
-        case .mac: "Native look: system materials and your accent colour. Follows light and dark mode."
-        case .tokyoNight: "Omarchy's Tokyo Night colours with CaskaydiaMono."
-        case .classicAmp: "Late-90s desktop player, inspired by classic Winamp: green LCD on gunmetal."
+        case .receiver: L("Graphite faceplate with an amber glowing display.")
+        case .mac: L("Native look: system materials and your accent colour. Follows light and dark mode.")
+        case .tokyoNight: L("Omarchy's Tokyo Night colours with CaskaydiaMono.")
+        case .classicAmp: L("Late-90s desktop player, inspired by classic Winamp: green LCD on gunmetal.")
         }
     }
 }

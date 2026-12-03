@@ -40,7 +40,8 @@ macOS uses: speakers, AirPlay or Bluetooth.
 you're out, or via Home Assistant as a fallback, switching by itself when the network changes.
 
 **Feels native.** macOS Now Playing and media keys, global shortcuts, launch at login, and four
-themes: Receiver, Mac (follows light and dark mode), Tokyo Night, and Classic Amp.
+themes: Receiver, Mac (follows light and dark mode), Tokyo Night, and Classic Amp. Available in
+English and German; follows your Mac's language, or pick one in Settings.
 
 ## Install
 
@@ -152,6 +153,23 @@ Settings.
 | <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>L</kbd> | Like or unlike the current track |
 
 Media keys (⏮ ⏯ ⏭) work while Receiver is the macOS Now Playing app.
+
+## Adding a language
+
+Receiver ships in English and German, and any language in `Sources/Receiver/Resources` appears in
+Settings automatically, listed by its own name.
+
+```sh
+swift scripts/translations.swift new fr     # creates the French files, pre-filled with English
+swift scripts/translations.swift status     # what's missing, untranslated or unused
+```
+
+1. Run `new` with the [language code](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes).
+2. Translate the values in `Sources/Receiver/Resources/<code>.lproj/Localizable.strings`. Keys are
+   the English text; keep placeholders such as `%@` and `%d`.
+3. Translate the macOS permission prompts in `Resources/InfoPlist/<code>.lproj/InfoPlist.strings`.
+4. Run `scripts/test.sh`. The tests check every language for missing strings and mismatched
+   placeholders.
 
 ## Privacy
 

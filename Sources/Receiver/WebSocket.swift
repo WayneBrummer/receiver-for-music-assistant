@@ -27,7 +27,7 @@ final class WebSocket: Transport {
     }
 
     func send(_ message: JSONDict) async throws {
-        guard let task else { throw BackendError("Not connected") }
+        guard let task else { throw BackendError(L("Not connected")) }
         let data = try JSONSerialization.data(withJSONObject: message)
         Diagnostics.shared.sent(bytes: data.count)
         try await task.send(.string(String(decoding: data, as: UTF8.self)))
@@ -67,7 +67,7 @@ func withTimeout<T: Sendable>(_ seconds: Double, _ op: @escaping @Sendable () as
         group.addTask { try await op() }
         group.addTask {
             try await Task.sleep(for: .seconds(seconds))
-            throw BackendError("Timed out")
+            throw BackendError(L("Timed out"))
         }
         let result = try await group.next()!
         group.cancelAll()

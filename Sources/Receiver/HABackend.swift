@@ -21,7 +21,7 @@ final class HABackend: MusicBackend {
 
     var onUpdate: (() -> Void)?
     var onDisconnect: ((Error?) -> Void)?
-    var label: String { "Remote · \(baseURL.host() ?? "Home Assistant")" }
+    var label: String { L("Remote · %@", baseURL.host() ?? "Home Assistant") }
     let capabilities = BackendCapabilities(favoriteAnyItem: false, crossfade: false)
 
     init(baseURL: URL, token: String, transport: Transport? = nil) {
@@ -31,7 +31,7 @@ final class HABackend: MusicBackend {
         ws.onMessage = { [weak self] in self?.handle($0) }
         ws.onClose = { [weak self] error in
             guard let self else { return }
-            self.failAll(error ?? BackendError("Connection closed"))
+            self.failAll(error ?? BackendError(L("Connection closed")))
             self.onDisconnect?(error)
         }
     }
@@ -48,7 +48,7 @@ final class HABackend: MusicBackend {
             authWaiter = c
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
-                self?.authWaiter?.resume(throwing: BackendError("No response from Home Assistant"))
+                self?.authWaiter?.resume(throwing: BackendError(L("No response from Home Assistant")))
                 self?.authWaiter = nil
             }
         }
@@ -56,7 +56,7 @@ final class HABackend: MusicBackend {
         let entries = try await request(["type": "config_entries/get", "domain": "music_assistant"]) as? [JSONDict] ?? []
         guard let entry = entries.first(where: { $0.str("state") == "loaded" }) ?? entries.first,
               let entryId = entry.str("entry_id")
-        else { throw BackendError("Music Assistant integration not found in Home Assistant") }
+        else { throw BackendError(L("Music Assistant integration not found in Home Assistant")) }
         configEntryId = entryId
 
         let registry = try await request(["type": "config/entity_registry/list"]) as? [JSONDict] ?? []
@@ -81,7 +81,7 @@ final class HABackend: MusicBackend {
     func disconnect() {
         ws.onClose = nil
         ws.close()
-        failAll(BackendError("Disconnected"))
+        failAll(BackendError(L("Disconnected")))
     }
 
     @discardableResult
@@ -108,7 +108,7 @@ final class HABackend: MusicBackend {
             Task { [weak self] in
                 do { try await self?.ws.send(msg) } catch { self?.resolve(id, .failure(error)) }
                 try? await Task.sleep(for: .seconds(30))
-                self?.resolve(id, .failure(BackendError("Home Assistant request timed out")))
+                self?.resolve(id, .failure(BackendError(L("Home Assistant request timed out"))))
             }
         }
     }
@@ -132,14 +132,14 @@ final class HABackend: MusicBackend {
             authWaiter?.resume()
             authWaiter = nil
         case "auth_invalid":
-            authWaiter?.resume(throwing: BackendError("Home Assistant rejected the token"))
+            authWaiter?.resume(throwing: BackendError(L("Home Assistant rejected the token")))
             authWaiter = nil
         case "result":
             guard let id = msg.int("id") else { return }
             if msg.bool("success") == true {
                 resolve(id, .success(msg["result"]))
             } else {
-                resolve(id, .failure(BackendError(msg.dict("error")?.str("message") ?? "Home Assistant error")))
+                resolve(id, .failure(BackendError(msg.dict("error")?.str("message") ?? L("Home Assistant error"))))
             }
         case "event":
             Diagnostics.shared.event()
@@ -229,7 +229,7 @@ final class HABackend: MusicBackend {
             try await callService("media_player", "volume_set", entity: player, data: ["volume_level": Double(v) / 100])
         case .shuffle(let on): try await callService("media_player", "shuffle_set", entity: player, data: ["shuffle": on])
         case .repeatMode(let m): try await callService("media_player", "repeat_set", entity: player, data: ["repeat": m])
-        case .crossfade: throw BackendError("Crossfade needs the direct connection")
+        case .crossfade: throw BackendError(L("Crossfade needs the direct connection"))
         }
     }
 
@@ -285,11 +285,11 @@ final class HABackend: MusicBackend {
     }
 
     func setFavorite(_ item: MediaItem, _ favorite: Bool) async throws {
-        throw BackendError("Liking tracks from lists needs the home (direct) connection")
+        throw BackendError(L("Liking tracks from lists needs the home (direct) connection"))
     }
 
     func favoriteCurrent(player: String) async throws {
-        guard let button = favoriteButtons[player] else { throw BackendError("No favorite button for this player") }
+        guard let button = favoriteButtons[player] else { throw BackendError(L("No favorite button for this player")) }
         try await callService("button", "press", entity: button)
     }
 
@@ -306,7 +306,7 @@ final class HABackend: MusicBackend {
     }
 
     func playQueueIndex(_ index: Int, player: String) async throws {
-        throw BackendError("Jumping in the queue needs the home (direct) connection")
+        throw BackendError(L("Jumping in the queue needs the home (direct) connection"))
     }
 
     func group(_ child: String, into target: String) async throws {

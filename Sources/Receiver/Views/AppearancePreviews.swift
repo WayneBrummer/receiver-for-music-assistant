@@ -37,9 +37,9 @@ struct ThemeCard: View {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2).fill(theme.text.opacity(0.15)).frame(width: 22, height: 22)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("One Night Only").font(theme.displayFont(10)).foregroundStyle(theme.displayText)
+                        Text(L("One Night Only")).font(theme.displayFont(10)).foregroundStyle(theme.displayText)
                             .shadow(color: theme.accent.opacity(theme.glow ? 0.5 : 0), radius: 2)
-                        Text("The Struts").font(theme.displayFont(8)).foregroundStyle(theme.displayTextDim)
+                        Text(L("The Struts")).font(theme.displayFont(8)).foregroundStyle(theme.displayTextDim)
                     }
                     .lineLimit(1)
                 }
@@ -87,9 +87,9 @@ struct TooltipPreview: View {
     var body: some View {
         HStack(spacing: 14) {
             HStack(spacing: 2) {
-                FaceplateKey(systemImage: "heart", help: "Add to Liked") {}
-                FaceplateKey(systemImage: "shuffle", led: true, help: "Shuffle") {}
-                FaceplateKey(systemImage: "repeat", led: false, help: "Repeat") {}
+                FaceplateKey(systemImage: "heart", help: L("Add to Liked")) {}
+                FaceplateKey(systemImage: "shuffle", led: true, help: L("Shuffle")) {}
+                FaceplateKey(systemImage: "repeat", led: false, help: L("Repeat")) {}
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -100,13 +100,13 @@ struct TooltipPreview: View {
             switch style {
             case .styled:
                 VStack(alignment: .leading, spacing: 4) {
-                    TipBubble(text: "Shuffle").themedColorScheme(HiFi.theme)
-                    Text("Hover the keys to try it.").font(.caption).foregroundStyle(.secondary)
+                    TipBubble(text: L("Shuffle")).themedColorScheme(HiFi.theme)
+                    Text(L("Hover the keys to try it.")).font(.caption).foregroundStyle(.secondary)
                 }
             case .system:
-                Text("Hover the keys for a standard macOS tooltip.").font(.caption).foregroundStyle(.secondary)
+                Text(L("Hover the keys for a standard macOS tooltip.")).font(.caption).foregroundStyle(.secondary)
             case .off:
-                Text("Tooltips are off.").font(.caption).foregroundStyle(.secondary)
+                Text(L("Tooltips are off.")).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }

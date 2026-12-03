@@ -36,6 +36,7 @@ Live checks against a real server are opt-in: `LIVE_MA_URL=… LIVE_MA_TOKEN=…
 | `ProxyGate.swift` | `X-MA-Gate` header, sent only to the public MA host |
 | `LocalPlayer.swift`, `SendspinRelay.swift`, `OutputDeviceWatcher.swift` | "Play on this Mac" via the `sendspin` CLI |
 | `Diagnostics.swift` | Counters for Settings → Stats |
+| `Localization.swift`, `Resources/de.lproj/` | `L()` lookup, language setting, German strings |
 | `Views/Theme.swift`, `Views/HiFi.swift` | Theme tokens; display, knob, LED, keys |
 | `Views/PopoverView.swift`, `Views/BrowserView.swift` | Menu bar popover |
 | `Views/SettingsView.swift`, `Views/StatsSettings.swift` | Settings window tabs |
@@ -62,4 +63,13 @@ Live checks against a real server are opt-in: `LIVE_MA_URL=… LIVE_MA_TOKEN=…
   address (rebase with `MABackend.reachable`). Check new API calls against the 2.10 source.
 - **Mac speaker processes.** The store stops `sendspin` on quit; `LocalPlayer.killStale()` clears
   orphans at launch. After reinstalling, confirm exactly one `sendspin daemon` runs.
+- **Localization.** All user-facing text goes through `L("English text")` (format args:
+  `L("Playing on %@", name)`); never show a bare literal. Every `*.lproj` in
+  `Sources/Receiver/Resources` is a language (discovered at runtime, in the build script and in
+  tests); add each new string to every table (German: informal "du", quotes „…“). New language:
+  `swift scripts/translations.swift new <code>`; progress: `… status`. `LocalizationTests` fails on
+  missing translations, mismatched placeholders or missing permission prompts. Language follows
+  macOS unless overridden in Settings → General; switching is live (`Localizer`), so views that
+  read translations are re-identified on language change. Check German previews (`de-*.png`) for
+  overflow: German words are longer.
 - Every behaviour change gets a test; UI changes get a preview render reviewed before shipping.

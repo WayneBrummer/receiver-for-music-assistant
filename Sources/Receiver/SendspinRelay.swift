@@ -57,7 +57,7 @@ final class SendspinRelay {
                 switch state {
                 case .ready: finish(.success(()))
                 case .failed(let e): finish(.failure(e))
-                case .cancelled: finish(.failure(BackendError("Relay cancelled")))
+                case .cancelled: finish(.failure(BackendError(L("Relay cancelled"))))
                 default: break
                 }
             }
@@ -106,7 +106,7 @@ final class SendspinRelay {
                     try await upstreamTask.send(.string(String(decoding: auth, as: UTF8.self)))
                     guard case .string(let reply) = try await upstreamTask.receive(),
                           (try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? JSONDict)?.str("type") == "auth_ok"
-                    else { throw BackendError("Sendspin proxy rejected the token") }
+                    else { throw BackendError(L("Sendspin proxy rejected the token")) }
                 } catch {
                     NSLog("Sendspin relay: \(error.localizedDescription)")
                     return close()

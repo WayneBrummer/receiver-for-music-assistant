@@ -22,6 +22,14 @@ final class AppSettings {
         didSet {
             defaults.set(themeID.rawValue, forKey: "theme")
             Theme.current = Theme.with(themeID)
+        Localizer.use(language)
+        }
+    }
+    /// Display language; `.system` follows macOS. Applied immediately (no relaunch needed).
+    var language: AppLanguage {
+        didSet {
+            defaults.set(language.code, forKey: "language")
+            Localizer.use(language)
         }
     }
     var tooltipStyle: TooltipStyle { didSet { defaults.set(tooltipStyle.rawValue, forKey: "tooltipStyle") } }
@@ -59,11 +67,13 @@ final class AppSettings {
         hotKeysEnabled = defaults.object(forKey: "hotKeysEnabled") as? Bool ?? true
         themeID = Theme.ID(rawValue: defaults.string(forKey: "theme") ?? "") ?? .receiver
         tooltipStyle = TooltipStyle(rawValue: defaults.string(forKey: "tooltipStyle") ?? "") ?? .system
+        language = AppLanguage(code: defaults.string(forKey: "language") ?? AppLanguage.system.code)
         let tokens = credentials.load()
         maToken = tokens?["maToken"] ?? ""
         haToken = tokens?["haToken"] ?? ""
         maGateSecret = tokens?["maGate"] ?? ""
         Theme.current = Theme.with(themeID)
+        Localizer.use(language)
     }
 
     private func saveTokens() {

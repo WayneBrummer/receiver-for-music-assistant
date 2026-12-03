@@ -1,20 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// How `.tip("…")` behaves; chosen in Settings → Appearance.
+/// How `.tip(L("…"))` behaves; chosen in Settings → Appearance.
 enum TooltipStyle: String, CaseIterable, Identifiable {
     case system, styled, off
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: "Standard"
-        case .styled: "Styled"
-        case .off: "Off"
+        case .system: L("Standard")
+        case .styled: L("Styled")
+        case .off: L("Off")
         }
     }
 }
 
-/// Styled tooltips: a control marked with `.tip("…")` reports its bounds while hovered;
+/// Styled tooltips: a control marked with `.tip(L("…"))` reports its bounds while hovered;
 /// `TooltipLayer` (installed once on the popover root) shows the bubble in its own floating
 /// panel, so it can extend past the popover's edges instead of being clipped by them.
 struct TipInfo: Equatable {

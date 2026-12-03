@@ -102,11 +102,11 @@ final class Store {
     /// For the Stats tab.
     var routeDescription: String {
         switch route {
-        case .direct(let url, true): "Home · \(url.absoluteString)"
-        case .direct(let url, false): "Online · \(url.absoluteString)"
-        case .homeAssistant(let url): "Via Home Assistant · \(url.absoluteString)"
-        case .offline: "Offline"
-        case nil: "Not resolved yet"
+        case .direct(let url, true): L("Home · %@", url.absoluteString)
+        case .direct(let url, false): L("Online · %@", url.absoluteString)
+        case .homeAssistant(let url): L("Via Home Assistant · %@", url.absoluteString)
+        case .offline: L("Offline")
+        case nil: L("Not resolved yet")
         }
     }
     var localPlayerPID: Int32? { localPlayer.pid }
@@ -153,7 +153,7 @@ final class Store {
         updateLocalPlayer()
 
         guard let b = makeBackend(for: newRoute) else {
-            status = settings.maToken.isEmpty && settings.haToken.isEmpty ? .notConfigured : .failed("Offline")
+            status = settings.maToken.isEmpty && settings.haToken.isEmpty ? .notConfigured : .failed(L("Offline"))
             players = []
             return
         }
@@ -187,8 +187,8 @@ final class Store {
         b.onUpdate = { [weak self] in self?.refresh() }
         b.onDisconnect = { [weak self] error in
             guard let self else { return }
-            status = .failed(error?.localizedDescription ?? "Disconnected")
-            Diagnostics.shared.disconnected(error?.localizedDescription ?? "Disconnected")
+            status = .failed(error?.localizedDescription ?? L("Disconnected"))
+            Diagnostics.shared.disconnected(error?.localizedDescription ?? L("Disconnected"))
             backend = nil
             scheduleRetry()
         }
@@ -311,7 +311,7 @@ final class Store {
 
     func play(_ item: MediaItem, mode: EnqueueMode = .play) {
         guard let player = selectedPlayer, let backend else {
-            toast = "No speaker is online"
+            toast = L("No speaker is online")
             return
         }
         if mode == .play || mode == .replace {
@@ -327,8 +327,8 @@ final class Store {
             do {
                 try await backend.play(item, on: player.id, mode: mode)
                 switch mode {
-                case .next: notice = "Playing next: \(item.name)"
-                case .add: notice = "Added to queue: \(item.name)"
+                case .next: notice = L("Playing next: %@", item.name)
+                case .add: notice = L("Added to queue: %@", item.name)
                 case .play, .replace: break
                 }
             } catch {
@@ -439,7 +439,7 @@ final class Store {
                 guard relay === newRelay, let local = newRelay.localURL else { return }
                 localPlayer.start(path: settings.sendspinPath, name: settings.localPlayerName, server: local)
             } catch {
-                toast = "Couldn't start the Mac speaker: \(error.localizedDescription)"
+                toast = L("Couldn't start the Mac speaker: %@", error.localizedDescription)
             }
         }
     }

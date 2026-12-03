@@ -19,7 +19,7 @@ final class MABackend: MusicBackend {
 
     var onUpdate: (() -> Void)?
     var onDisconnect: ((Error?) -> Void)?
-    var label: String { "Direct · \(baseURL.host() ?? baseURL.absoluteString)" }
+    var label: String { L("Direct · %@", baseURL.host() ?? baseURL.absoluteString) }
     let capabilities = BackendCapabilities(favoriteAnyItem: true, crossfade: true)
 
     init(baseURL: URL, token: String, transport: Transport? = nil) {
@@ -29,7 +29,7 @@ final class MABackend: MusicBackend {
         ws.onMessage = { [weak self] in self?.handle($0) }
         ws.onClose = { [weak self] error in
             guard let self else { return }
-            self.failAll(error ?? BackendError("Connection closed"))
+            self.failAll(error ?? BackendError(L("Connection closed")))
             self.onDisconnect?(error)
         }
     }
@@ -47,7 +47,7 @@ final class MABackend: MusicBackend {
             serverInfoWaiter = c
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(8))
-                self?.serverInfoWaiter?.resume(throwing: BackendError("No response from Music Assistant"))
+                self?.serverInfoWaiter?.resume(throwing: BackendError(L("No response from Music Assistant")))
                 self?.serverInfoWaiter = nil
             }
         }
@@ -65,7 +65,7 @@ final class MABackend: MusicBackend {
     func disconnect() {
         ws.onClose = nil
         ws.close()
-        failAll(BackendError("Disconnected"))
+        failAll(BackendError(L("Disconnected")))
     }
 
     @discardableResult
@@ -111,7 +111,7 @@ final class MABackend: MusicBackend {
     private func handle(_ msg: JSONDict) {
         if let id = msg.str("message_id") {
             if let code = msg.int("error_code") {
-                resolve(id, .failure(BackendError(msg.str("details") ?? "Error \(code)")))
+                resolve(id, .failure(BackendError(msg.str("details") ?? L("Error %d", code))))
             } else if msg.bool("partial") == true {
                 partials[id, default: []] += msg["result"] as? [Any] ?? []
             } else if let chunks = partials[id] {
@@ -365,7 +365,7 @@ final class MABackend: MusicBackend {
             "item_id": item.itemId, "provider_instance_id_or_domain": item.provider,
         ]) as? JSONDict
         guard resolved?.str("provider") == "library", let id = resolved?.str("item_id") else {
-            throw BackendError("\(item.name) isn't in your library")
+            throw BackendError(L("%@ isn't in your library", item.name))
         }
         return id
     }
