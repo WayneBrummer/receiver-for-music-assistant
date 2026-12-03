@@ -6,13 +6,14 @@ import SwiftUI
 /// everything redraws with the new values.
 struct Theme: Identifiable, Equatable {
     enum ID: String, CaseIterable, Identifiable {
-        case receiver, mac, tokyoNight
+        case receiver, mac, tokyoNight, classicAmp
         var id: String { rawValue }
         var title: String {
             switch self {
             case .receiver: "Receiver"
             case .mac: "Mac"
             case .tokyoNight: "Tokyo Night"
+            case .classicAmp: "Classic Amp"
             }
         }
     }
@@ -39,9 +40,10 @@ struct Theme: Identifiable, Equatable {
     let colorScheme: ColorScheme?
     let displayFontName: [String]
     let displayWeight: Font.Weight
-
+    /// Corner radius for the display, key strip and panels (boxy themes use ~2).
+    var cornerRadius: CGFloat = 9
     /// Monospaced faces run wider than DIN/SF; tighten them where space is fixed (source keys).
-    var isMonospaced: Bool { id == .tokyoNight }
+    var isMonospaced = false
 
     func displayFont(_ size: CGFloat) -> Font {
         for name in displayFontName where NSFont(name: name, size: size) != nil {
@@ -120,10 +122,37 @@ struct Theme: Identifiable, Equatable {
         glow: true,
         colorScheme: .dark,
         displayFontName: ["CaskaydiaMonoNF-Bold", "CaskaydiaMonoNF-Regular", "JetBrainsMonoNF-Bold", "JetBrainsMonoNF-Regular"],
-        displayWeight: .bold
+        displayWeight: .bold,
+        isMonospaced: true
     )
 
-    static let all: [Theme] = [.receiver, .mac, .tokyoNight]
+    /// Late-90s desktop player (inspired by classic Winamp): gunmetal panel, black LCD with
+    /// green text, silver knob, boxy corners, Andale Mono.
+    static let classicAmp = Theme(
+        id: .classicAmp,
+        faceplate: Color(hex: 0x29293A),
+        rail: Color(hex: 0x3C3C50),
+        glass: Color(hex: 0x000000),
+        glassBorder: Color(hex: 0x5C5C74),
+        accent: Color(hex: 0x00E000),
+        accentDim: Color(hex: 0x0E3A0E),
+        displayText: Color(hex: 0x00FF00),
+        displayTextDim: Color(hex: 0x00B400),
+        text: Color(hex: 0xDADAE4),
+        textMuted: Color(hex: 0x9090A8),
+        faint: Color(hex: 0x3C3C50),
+        ledOff: Color(hex: 0x123018),
+        knobTop: Color(hex: 0xC4C4D0),
+        knobBottom: Color(hex: 0x5A5A6C),
+        glow: true,
+        colorScheme: .dark,
+        displayFontName: ["AndaleMono", "Monaco"],
+        displayWeight: .regular,
+        cornerRadius: 2,
+        isMonospaced: true
+    )
+
+    static let all: [Theme] = [.receiver, .mac, .tokyoNight, .classicAmp]
     static func with(_ id: ID) -> Theme { all.first { $0.id == id } ?? .receiver }
 
     /// Active theme; set by the store from settings.

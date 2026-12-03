@@ -61,16 +61,16 @@ struct DisplayGlass<Content: View>: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: HiFi.theme.cornerRadius, style: .continuous)
                     .fill(HiFi.glass)
                     .overlay(alignment: .top) {
                         // Faint reflection along the top edge of the glass.
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: HiFi.theme.cornerRadius, style: .continuous)
                             .fill(LinearGradient(colors: [.white.opacity(0.05), .clear],
                                                  startPoint: .top, endPoint: .center))
                     }
                     .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: HiFi.theme.cornerRadius, style: .continuous)
                             .strokeBorder(HiFi.theme.glassBorder, lineWidth: 1)
                     )
                     .shadow(color: .white.opacity(0.06), radius: 0, y: 1)  // bezel lip

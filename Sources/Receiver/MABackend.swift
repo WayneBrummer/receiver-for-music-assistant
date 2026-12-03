@@ -68,8 +68,7 @@ final class MABackend: MusicBackend {
     }
 
     @discardableResult
-    /// Raw API call; internal so live diagnostics in the test target can use it.
-    func rpc(_ command: String, _ args: JSONDict? = nil) async throws -> Any? {
+    private func rpc(_ command: String, _ args: JSONDict? = nil) async throws -> Any? {
         nextId += 1
         let id = String(nextId)
         var msg: JSONDict = ["message_id": id, "command": command]
@@ -195,6 +194,17 @@ final class MABackend: MusicBackend {
             elapsedAt: updated.map { Date(timeIntervalSince1970: $0) } ?? .now,
             uri: mediaItem?.str("uri") ?? media?.str("uri"),
             favorite: mediaItem?.bool("favorite")
+        )
+    }
+
+    func upcoming(for playerId: String) -> NowPlaying? {
+        guard let next = activeQueue(for: playerId)?.dict("next_item") else { return nil }
+        let item = next.dict("media_item")
+        guard let title = item?.str("name") ?? next.str("name") else { return nil }
+        return NowPlaying(
+            title: title, artist: artistNames(item), album: item?.dict("album")?.str("name"),
+            imageURL: imageURL(next) ?? imageURL(item), duration: next.dbl("duration"),
+            elapsed: 0, elapsedAt: .now, uri: item?.str("uri"), favorite: item?.bool("favorite")
         )
     }
 

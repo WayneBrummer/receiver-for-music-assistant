@@ -71,19 +71,22 @@ struct SettingsView: View {
                 if let err = store.localPlayerError { Text(err).font(.caption).foregroundStyle(.red) }
             }
             Section("Appearance") {
-                Picker("Theme", selection: $settings.themeID) {
-                    ForEach(Theme.ID.allCases) { Text($0.title).tag($0) }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                    ForEach(Theme.all) { theme in
+                        ThemeCard(theme: theme, selected: settings.themeID == theme.id) {
+                            settings.themeID = theme.id
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
                 Text(themeDescription(settings.themeID)).font(.caption).foregroundStyle(.secondary)
                 Picker("Tooltips", selection: $settings.tooltipStyle) {
                     ForEach(TooltipStyle.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text(settings.tooltipStyle == .styled
-                     ? "Themed bubbles that match the popover."
-                     : settings.tooltipStyle == .system ? "Regular macOS tooltips." : "No tooltips.")
-                    .font(.caption).foregroundStyle(.secondary)
+                TooltipPreview(style: settings.tooltipStyle)
+                    // Tokens come from `Theme.current`; rebuild the preview when the theme changes.
+                    .id(settings.themeID)
             }
             Section("Keyboard shortcuts") {
                 Toggle("Global shortcuts (work in any app)", isOn: $settings.hotKeysEnabled)
@@ -121,6 +124,7 @@ struct SettingsView: View {
         case .receiver: "Graphite faceplate with an amber glowing display."
         case .mac: "Native look: system materials and your accent colour. Follows light and dark mode."
         case .tokyoNight: "Omarchy's Tokyo Night colours with CaskaydiaMono."
+        case .classicAmp: "Late-90s desktop player, inspired by classic Winamp: green LCD on gunmetal."
         }
     }
 }

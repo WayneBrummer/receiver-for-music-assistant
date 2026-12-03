@@ -158,7 +158,7 @@ final class LocalPlayer {
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
-        var pending = Data()
+        let splitter = LineSplitter()
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
             guard !chunk.isEmpty else {
@@ -166,13 +166,7 @@ final class LocalPlayer {
                 return
             }
             log?.write(chunk)
-            pending.append(chunk)
-            var lines: [String] = []
-            while let nl = pending.firstIndex(of: 0x0A) {
-                lines.append(String(decoding: pending[pending.startIndex..<nl], as: UTF8.self))
-                pending.removeSubrange(pending.startIndex...nl)
-            }
-            let events = lines.compactMap(LocalPlayer.parse)
+            let events = splitter.feed(chunk).compactMap(LocalPlayer.parse)
             guard !events.isEmpty else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -228,5 +222,20 @@ final class LocalPlayer {
             status = .stopped
             onChange?()
         }
+    }
+}
+
+/// Turns a byte stream into complete lines. Used from one pipe-reading thread at a time.
+private final class LineSplitter: @unchecked Sendable {
+    private var pending = Data()
+
+    func feed(_ chunk: Data) -> [String] {
+        pending.append(chunk)
+        var lines: [String] = []
+        while let newline = pending.firstIndex(of: 0x0A) {
+            lines.append(String(decoding: pending[pending.startIndex..<newline], as: UTF8.self))
+            pending.removeSubrange(pending.startIndex...newline)
+        }
+        return lines
     }
 }

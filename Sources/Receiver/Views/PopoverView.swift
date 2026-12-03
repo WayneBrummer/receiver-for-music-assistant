@@ -252,6 +252,7 @@ struct TransportKeys: View {
         let q = store.queueState
         let liked = store.nowPlaying?.favorite == true
         let playing = player.state == .playing
+        let boxy = HiFi.theme.cornerRadius < 4
         HStack(spacing: 0) {
             FaceplateKey(systemImage: liked ? "heart.fill" : "heart",
                          help: liked ? "Remove from Liked" : "Add to Liked") { store.toggleFavoriteCurrent() }
@@ -265,13 +266,17 @@ struct TransportKeys: View {
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(HiFi.ivory)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 46, height: 46)
-                    .background(
-                        Circle().fill(HiFi.rail)
-                            .overlay(Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1))
+                    .frame(width: boxy ? 52 : 46, height: boxy ? 34 : 46)
+                    .background {
+                        // Boxy themes get a bevelled rectangular key; others a round one.
+                        let key = boxy
+                            ? AnyShape(RoundedRectangle(cornerRadius: HiFi.theme.cornerRadius, style: .continuous))
+                            : AnyShape(Circle())
+                        key.fill(HiFi.rail)
+                            .overlay(key.stroke(.white.opacity(boxy ? 0.18 : 0.08), lineWidth: 1))
                             .shadow(color: .black.opacity(0.45), radius: 3, y: 2)
-                    )
-                    .contentShape(Circle())
+                    }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
             .padding(.horizontal, 6)
@@ -363,7 +368,7 @@ struct ZoneRow: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(Color.black.opacity(0.2), in: RoundedRectangle(cornerRadius: HiFi.theme.cornerRadius, style: .continuous))
             }
         }
     }
@@ -455,7 +460,7 @@ struct IconButton: View {
         }
         .buttonStyle(PressableStyle())
         .foregroundStyle(.secondary)
-        .onHover { hovering = $0 }
+        .onTrackedHover { hovering = $0 }
         .tip(help)
     }
 }
@@ -513,7 +518,7 @@ struct ThinSlider: View {
                         onEnded(range.lowerBound + span * min(max(g.location.x / geo.size.width, 0), 1))
                     }
             )
-            .onHover { hovering = $0 }
+            .onTrackedHover { hovering = $0 }
             .animation(.spring(response: 0.25), value: active)
         }
         .frame(height: 14)

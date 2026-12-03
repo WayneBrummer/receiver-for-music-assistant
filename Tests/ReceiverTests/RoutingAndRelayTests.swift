@@ -230,45 +230,26 @@ struct LiveAPITests {
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LIVE_MA_URL"] != nil))
-    func printsPlayerStates() async throws {
+    func timesTypicalCalls() async throws {
         let env = ProcessInfo.processInfo.environment
         let base = try #require(URL(string: env["LIVE_MA_URL"] ?? ""))
         ProxyGate.configure(publicURL: base, secret: env["LIVE_MA_GATE"] ?? "")
         let backend = MABackend(baseURL: base, token: env["LIVE_MA_TOKEN"] ?? "")
-        try await backend.connect()
+        let clock = ContinuousClock()
+        func time(_ label: String, _ op: () async throws -> Int) async rethrows {
+            let start = clock.now
+            let n = try await op()
+            print("timing: \(label): \((clock.now - start).formatted(.units(allowed: [.milliseconds]))) (\(n) items)")
+        }
+        try await time("connect") { try await backend.connect(); return backend.players.count }
         defer { backend.disconnect() }
-        for p in backend.players where p.available {
-            let np = backend.nowPlaying(for: p.id)
-            let pos = np.map { formatTime($0.position(playing: p.state == .playing)) } ?? "-"
-            print("state: \(p.name) \(p.state.rawValue) vol=\(p.volume ?? -1) \(np?.title ?? "-") @\(pos)/\(formatTime(np?.duration)) img=\(np?.imageURL?.absoluteString ?? "nil")")
-        }
-    }
-
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["LIVE_MA_URL"] != nil))
-    func dumpsMacQueue() async throws {
-        let env = ProcessInfo.processInfo.environment
-        let base = try #require(URL(string: env["LIVE_MA_URL"] ?? ""))
-        ProxyGate.configure(publicURL: base, secret: env["LIVE_MA_GATE"] ?? "")
-        let backend = MABackend(baseURL: base, token: env["LIVE_MA_TOKEN"] ?? "")
-        try await backend.connect()
-        defer { backend.disconnect() }
-        let players = try await backend.rpc("players/all") as? [JSONDict] ?? []
-        for p in players where p.str("name") == "MacBook" {
-            print("dump player:", p.str("player_id") ?? "", "active_source=\(p.str("active_source") ?? "nil")",
-                  "source_id=\(p.dict("current_media")?.str("source_id") ?? "nil")",
-                  "title=\(p.dict("current_media")?.str("title") ?? "nil")",
-                  "synced_to=\(p.str("synced_to") ?? "nil")", "active_group=\(p.str("active_group") ?? "nil")")
-        }
-        for q in try await backend.rpc("player_queues/all") as? [JSONDict] ?? [] where (q.int("items") ?? 0) > 0 {
-            print("dump queue:", q.str("queue_id") ?? "", q.str("display_name") ?? "", "items=\(q.int("items") ?? 0)",
-                  "idx=\(q.int("current_index") ?? -1)", "current=\(q.dict("current_item")?.str("name") ?? "nil")")
-        }
-        if let mac = backend.players.first(where: { $0.name == "MacBook" }) {
-            print("dump app picks queue:", backend.queueState(for: mac.id)?.queueId ?? "nil")
-            let entries = try await backend.queueItems(player: mac.id)
-            print("dump app items:", entries.count, entries.prefix(3).map { "\($0.index):\($0.name)" })
-            let raw = try await backend.rpc("player_queues/items", ["queue_id": mac.id, "limit": 5, "offset": 0])
-            print("dump raw type:", type(of: raw as Any), (raw as? [JSONDict])?.first?.keys.sorted() ?? [])
+        try await time("liked") { try await backend.library(.liked).count }
+        try await time("liked again") { try await backend.library(.liked).count }
+        try await time("playlists") { try await backend.library(.playlists).count }
+        try await time("radio") { try await backend.library(.radio).count }
+        try await time("search") { try await backend.search("struts").count }
+        if let mac = backend.players.first(where: { $0.name == "MacBook" }) ?? backend.players.first {
+            try await time("queue") { try await backend.queueItems(player: mac.id).count }
         }
     }
 }

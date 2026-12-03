@@ -58,7 +58,7 @@ struct ThemePreviewTests {
                 let view = PopoverView()
                     .environment(store)
                     .environment(\.colorScheme, appearance == "light" ? .light : .dark)
-                    .frame(width: 340, height: 640)
+                    .frame(width: 340)
                 let host = NSHostingView(rootView: view)
                 host.frame = NSRect(x: 0, y: 0, width: 340, height: 640)
                 host.appearance = NSAppearance(named: appearance == "light" ? .aqua : .darkAqua)
@@ -67,6 +67,9 @@ struct ThemePreviewTests {
                 window.appearance = host.appearance
                 host.layoutSubtreeIfNeeded()
                 try await Task.sleep(for: .milliseconds(600))  // let the library list load
+                // Size to the content (as the menu bar window does), so there's no empty space.
+                host.setFrameSize(host.fittingSize)
+                window.setContentSize(host.fittingSize)
                 host.layoutSubtreeIfNeeded()
                 let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: rep)
@@ -75,6 +78,26 @@ struct ThemePreviewTests {
                 print("preview:", file.path)
             }
         }
-        store_reset: do { Theme.current = .receiver }
+        // Settings → Appearance: theme cards + styled tooltip preview.
+        Theme.current = .classicAmp
+        let appearance = VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                ForEach(Theme.all) { ThemeCard(theme: $0, selected: $0.id == .classicAmp) {} }
+            }
+            TooltipPreview(style: .styled)
+        }
+        .padding(16)
+        .frame(width: 440)
+        .background(Color(nsColor: .windowBackgroundColor))
+        let host = NSHostingView(rootView: appearance)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try rep.representation(using: .png, properties: [:])?.write(to: out.appending(path: "settings-appearance.png"))
+        print("preview:", out.appending(path: "settings-appearance.png").path)
+        Theme.current = .receiver
     }
 }

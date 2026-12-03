@@ -4,15 +4,6 @@ struct BrowserView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case liked = "Liked", playlists = "Playlists", radio = "Radio", search = "Search", queue = "Queue"
         var id: String { rawValue }
-        var icon: String {
-            switch self {
-            case .liked: "heart"
-            case .playlists: "music.note.list"
-            case .radio: "dot.radiowaves.left.and.right"
-            case .search: "magnifyingglass"
-            case .queue: "list.number"
-            }
-        }
         var section: LibrarySection? {
             switch self {
             case .liked: .liked
@@ -31,13 +22,10 @@ struct BrowserView: View {
     var body: some View {
         VStack(spacing: 8) {
             tabBar
-
             Group {
                 if let container = stack.last {
                     VStack(alignment: .leading, spacing: 6) {
-                        Button {
-                            _ = stack.removeLast()
-                        } label: {
+                        Button { _ = stack.removeLast() } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
                                 Text(container.name).font(HiFi.din(13)).lineLimit(1)
@@ -46,14 +34,10 @@ struct BrowserView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle())
-                        MediaList(id: container.uri, open: open) { store in
-                            try await store.children(of: container)
-                        }
+                        ListView(key: .children(container), open: open)
                     }
                 } else if let section = tab.section {
-                    MediaList(id: section.rawValue, open: open) { store in
-                        try await store.library(section)
-                    }
+                    ListView(key: .section(section), open: open)
                 } else if tab == .search {
                     SearchView(open: open)
                 } else {
@@ -65,13 +49,12 @@ struct BrowserView: View {
         }
     }
 
-    private func open(_ item: MediaItem) {
-        stack.append(item)
-    }
+    private func open(_ item: MediaItem) { stack.append(item) }
 
     /// Source selector keys, receiver-style: an LED above the active source.
     private var tabBar: some View {
-        HStack(spacing: 0) {
+        let shape = RoundedRectangle(cornerRadius: max(HiFi.theme.cornerRadius - 1, 0), style: .continuous)
+        return HStack(spacing: 0) {
             ForEach(Array(Tab.allCases.enumerated()), id: \.element) { index, t in
                 if index > 0 {
                     Rectangle().fill(Color.black.opacity(0.35)).frame(width: 1, height: 22)
@@ -96,12 +79,12 @@ struct BrowserView: View {
                 .tip(t.rawValue)
             }
         }
-        .background(HiFi.rail, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.05)))
+        .background(HiFi.rail, in: shape)
+        .overlay(shape.strokeBorder(.white.opacity(0.05)))
     }
 }
 
-/// Centered icon + message used for empty/error/loading states in the browser.
+/// Centered icon + message used for empty/error states in the browser.
 struct EmptyState: View {
     let systemImage: String
     let text: String
@@ -121,59 +104,52 @@ struct EmptyState: View {
     }
 }
 
-struct MediaList: View {
+/// A cached list (library section, container, or search): shows cached items instantly and
+/// refreshes in the background each time it appears.
+struct ListView: View {
     @Environment(Store.self) private var store
-    let id: String
+    let key: ListKey
     let open: (MediaItem) -> Void
-    let load: (Store) async throws -> [MediaItem]
-
-    @ViewState private var items: [MediaItem]?
-    @ViewState private var error: String?
     @ViewState private var filter = ""
 
     var body: some View {
+        let state = store.library.state(key)
         VStack(spacing: 4) {
-            if let items, items.count > 12 {
+            if let items = state.items, items.count > 12 {
                 SearchField(text: $filter, prompt: "Filter \(items.count) items")
             }
-            if let error {
-                EmptyState(systemImage: "exclamationmark.triangle", text: error)
-            } else if let items {
-                let shown = filter.isEmpty ? items : items.filter {
-                    $0.name.localizedCaseInsensitiveContains(filter)
-                        || ($0.subtitle?.localizedCaseInsensitiveContains(filter) ?? false)
-                }
+            if let items = state.items {
+                let shown = filter.isEmpty ? items : items.filter { $0.matches(filter) }
                 if shown.isEmpty {
                     EmptyState(systemImage: "music.note", text: filter.isEmpty ? "Nothing here yet" : "No matches")
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 1) { rows(shown) }
-                    }
-                    .scrollIndicators(.never)
+                    MediaRows(items: shown, open: open)
                 }
+            } else if let error = state.error {
+                EmptyState(systemImage: "exclamationmark.triangle", text: error)
             } else {
                 ProgressView().controlSize(.small).frame(maxHeight: .infinity)
             }
         }
-        .task(id: id) {
-            items = nil
-            error = nil
+        .task(id: key) {
             filter = ""
-            do { items = try await load(store) } catch { self.error = error.localizedDescription }
+            store.refreshList(key)
         }
     }
 }
 
-extension MediaList {
-    @ViewBuilder
-    fileprivate func rows(_ shown: [MediaItem]) -> some View {
-        ForEach(shown) { item in
-            MediaRow(item: item, open: open) { updated in
-                if let i = items?.firstIndex(where: { $0.uri == updated.uri }) {
-                    items?[i] = updated
-                }
+/// Scrolling rows of media items.
+struct MediaRows: View {
+    let items: [MediaItem]
+    let open: (MediaItem) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 1) {
+                ForEach(items) { MediaRow(item: $0, open: open) }
             }
         }
+        .scrollIndicators(.never)
     }
 }
 
@@ -181,19 +157,19 @@ struct MediaRow: View {
     @Environment(Store.self) private var store
     let item: MediaItem
     let open: (MediaItem) -> Void
-    let onChange: (MediaItem) -> Void
     @ViewState private var hovering = false
+
+    private var corner: CGFloat { item.kind == .artist ? 18 : 6 }
 
     var body: some View {
         HStack(spacing: 8) {
             ZStack {
-                Artwork(url: item.imageURL, size: 36, corner: item.kind == .artist ? 18 : 6)
+                Artwork(url: item.imageURL, size: 36, corner: corner)
                 if hovering && !item.isContainer {
                     Image(systemName: "play.fill")
                         .font(.system(size: 12))
                         .frame(width: 36, height: 36)
-                        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: item.kind == .artist ? 18 : 6))
-                        .transition(.opacity)
+                        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: corner))
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -204,7 +180,7 @@ struct MediaRow: View {
             }
             Spacer(minLength: 4)
             if store.capabilities.favoriteAnyItem, item.kind != .artist {
-                Button { toggleFavorite() } label: {
+                Button { store.setFavorite(item, !item.favorite) } label: {
                     Image(systemName: item.favorite ? "heart.fill" : "heart")
                         .font(.system(size: 12))
                         .foregroundStyle(item.favorite ? HiFi.ivory : HiFi.ivoryMuted)
@@ -214,6 +190,7 @@ struct MediaRow: View {
                 }
                 .buttonStyle(PressableStyle())
                 .opacity(item.favorite || hovering ? 1 : 0)
+                .tip(item.favorite ? "Remove from Liked" : "Add to Liked")
             }
             if item.isContainer {
                 Button { store.play(item) } label: {
@@ -224,13 +201,15 @@ struct MediaRow: View {
                 }
                 .buttonStyle(PressableStyle())
                 .tip("Play all")
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(HiFi.ivoryMuted.opacity(0.7))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(HiFi.ivoryMuted.opacity(0.7))
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
         .background(HiFi.ivory.opacity(hovering ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
+        .onTrackedHover { hovering = $0 }
         .onTapGesture { item.isContainer ? open(item) : store.play(item) }
         .contextMenu {
             Button("Play now") { store.play(item, mode: .play) }
@@ -239,24 +218,14 @@ struct MediaRow: View {
             Button("Replace queue") { store.play(item, mode: .replace) }
             if store.capabilities.favoriteAnyItem {
                 Divider()
-                Button(item.favorite ? "Remove from Liked" : "Add to Liked") { toggleFavorite() }
-            }
-        }
-    }
-
-    private func toggleFavorite() {
-        var updated = item
-        updated.favorite.toggle()
-        onChange(updated)
-        Task {
-            do { try await store.setFavorite(item, updated.favorite) } catch {
-                onChange(item)
-                store.toast = error.localizedDescription
+                Button(item.favorite ? "Remove from Liked" : "Add to Liked") { store.setFavorite(item, !item.favorite) }
             }
         }
     }
 }
 
+/// Search: matches from your cached library appear as you type; server results (Spotify,
+/// radio directories, …) follow below them.
 struct SearchView: View {
     @Environment(Store.self) private var store
     let open: (MediaItem) -> Void
@@ -264,19 +233,34 @@ struct SearchView: View {
     @ViewState private var submitted = ""
 
     var body: some View {
+        let local = store.library.localMatches(query)
+        let remote = store.library.state(.search(submitted))
+        let localURIs = Set(local.map(\.uri))
+        let results = local + (remote.items ?? []).filter { !localURIs.contains($0.uri) }
         VStack(spacing: 6) {
             SearchField(text: $query, prompt: "Songs, radio stations, playlists…", autofocus: true)
-                .onSubmit { submitted = query }
+                .onSubmit { submitted = query.trimmingCharacters(in: .whitespaces) }
                 .task(id: query) {
-                    try? await Task.sleep(for: .milliseconds(450))
-                    if !Task.isCancelled { submitted = query }
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled else { return }
+                    submitted = query.trimmingCharacters(in: .whitespaces)
                 }
-            if submitted.trimmingCharacters(in: .whitespaces).count >= 2 {
-                MediaList(id: "search:\(submitted)", open: open) { store in
-                    try await store.search(submitted)
+                .task(id: submitted) {
+                    if submitted.count >= 2 { store.refreshList(.search(submitted)) }
+                }
+            if query.trimmingCharacters(in: .whitespaces).count < 2 {
+                EmptyState(systemImage: "magnifyingglass", text: "Search Spotify, radio and your library")
+            } else if results.isEmpty {
+                if remote.refreshing || submitted != query.trimmingCharacters(in: .whitespaces) {
+                    ProgressView().controlSize(.small).frame(maxHeight: .infinity)
+                } else {
+                    EmptyState(systemImage: "magnifyingglass", text: remote.error ?? "No matches")
                 }
             } else {
-                EmptyState(systemImage: "magnifyingglass", text: "Search Spotify, radio and your library")
+                MediaRows(items: results, open: open)
+                    .overlay(alignment: .topTrailing) {
+                        if remote.refreshing { ProgressView().controlSize(.mini).padding(4) }
+                    }
             }
         }
     }
@@ -314,40 +298,17 @@ struct SearchField: View {
 
 struct QueueList: View {
     @Environment(Store.self) private var store
-    @ViewState private var items: [QueueEntry]?
 
     var body: some View {
         let current = store.queueState?.currentIndex
         Group {
-            if let items, items.isEmpty {
+            if let items = store.queueEntries, items.isEmpty {
                 EmptyState(systemImage: "list.number", text: "The queue is empty")
-            } else if let items {
+            } else if let items = store.queueEntries {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 1) {
-                            ForEach(items) { entry in
-                                HStack(spacing: 8) {
-                                    Artwork(url: entry.imageURL, size: 30, corner: 5)
-                                    Text(entry.name)
-                                        .font(.system(size: 12, weight: entry.index == current ? .semibold : .regular))
-                                        .lineLimit(1)
-                                    Spacer()
-                                    if entry.index == current {
-                                        LED(on: true)
-                                    } else {
-                                        Text(formatTime(entry.duration))
-                                            .font(.system(size: 10).monospacedDigit())
-                                            .foregroundStyle(HiFi.ivoryMuted.opacity(0.7))
-                                    }
-                                }
-                                .padding(.horizontal, 6).padding(.vertical, 4)
-                                .background(HiFi.ivory.opacity(entry.index == current ? 0.08 : 0),
-                                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                .opacity(current.map { entry.index < $0 } == true ? 0.5 : 1)
-                                .contentShape(Rectangle())
-                                .onTapGesture { store.playQueueIndex(entry.index) }
-                                .id(entry.index)
-                            }
+                            ForEach(items) { QueueRow(entry: $0, current: current) }
                         }
                     }
                     .scrollIndicators(.never)
@@ -357,8 +318,45 @@ struct QueueList: View {
                 ProgressView().controlSize(.small).frame(maxHeight: .infinity)
             }
         }
+        // Reload when the speaker, the current track, or the queue contents change.
         .task(id: "\(store.selectedPlayer?.id ?? "")-\(current ?? -1)-\(store.queueRevision)") {
-            items = (try? await store.queueItems()) ?? []
+            store.refreshQueue()
         }
+    }
+}
+
+private struct QueueRow: View {
+    @Environment(Store.self) private var store
+    let entry: QueueEntry
+    let current: Int?
+
+    var body: some View {
+        let isCurrent = entry.index == current
+        HStack(spacing: 8) {
+            Artwork(url: entry.imageURL, size: 30, corner: 5)
+            Text(entry.name)
+                .font(.system(size: 12, weight: isCurrent ? .semibold : .regular))
+                .lineLimit(1)
+            Spacer()
+            if isCurrent {
+                LED(on: true)
+            } else {
+                Text(formatTime(entry.duration))
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(HiFi.ivoryMuted.opacity(0.7))
+            }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .background(HiFi.ivory.opacity(isCurrent ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .opacity(current.map { entry.index < $0 } == true ? 0.5 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture { store.playQueueIndex(entry.index) }
+        .id(entry.index)
+    }
+}
+
+private extension MediaItem {
+    func matches(_ text: String) -> Bool {
+        name.localizedCaseInsensitiveContains(text) || (subtitle?.localizedCaseInsensitiveContains(text) ?? false)
     }
 }

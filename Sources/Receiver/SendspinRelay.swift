@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import os
 
 /// Local websocket relay that lets the `sendspin` player reach MA over the internet.
 ///
@@ -46,13 +47,17 @@ final class SendspinRelay {
             MainActor.assumeIsolated { self?.accept(conn) }
         }
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-            var resumed = false
+            // State updates keep arriving after start; resume the continuation exactly once.
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            @Sendable func finish(_ result: Result<Void, Error>) {
+                guard resumed.withLock({ done in defer { done = true }; return !done }) else { return }
+                c.resume(with: result)
+            }
             listener.stateUpdateHandler = { state in
-                guard !resumed else { return }
                 switch state {
-                case .ready: resumed = true; c.resume()
-                case .failed(let e): resumed = true; c.resume(throwing: e)
-                case .cancelled: resumed = true; c.resume(throwing: BackendError("Relay cancelled"))
+                case .ready: finish(.success(()))
+                case .failed(let e): finish(.failure(e))
+                case .cancelled: finish(.failure(BackendError("Relay cancelled")))
                 default: break
                 }
             }
@@ -95,7 +100,7 @@ final class SendspinRelay {
 
         func start() {
             upstreamTask.resume()
-            Task {
+            Task { [self] in
                 do {
                     let auth = try JSONSerialization.data(withJSONObject: ["type": "auth", "token": token])
                     try await upstreamTask.send(.string(String(decoding: auth, as: UTF8.self)))

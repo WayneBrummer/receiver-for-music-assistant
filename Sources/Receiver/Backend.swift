@@ -14,6 +14,8 @@ protocol MusicBackend: AnyObject {
     var queueRevision: Int { get }
     func nowPlaying(for playerId: String) -> NowPlaying?
     func queueState(for playerId: String) -> QueueState?
+    /// The queue's next track, if known, so "next" can update the display before the server does.
+    func upcoming(for playerId: String) -> NowPlaying?
 
     func connect() async throws
     func disconnect()

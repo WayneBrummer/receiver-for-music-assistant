@@ -47,13 +47,15 @@ private struct TipModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         switch style {
-        case .system:
-            content.help(text)
         case .off:
             content.accessibilityHint(text)
+        case .system:
+            // AppKit tooltip on a tracking view: works in the menu bar panel, where SwiftUI's
+            // `.help` and `.onHover` don't reliably fire.
+            content.overlay(HoverTracker(toolTip: text, onHover: nil))
         case .styled:
             content
-                .onHover { inside in
+                .overlay(HoverTracker(toolTip: nil) { inside in
                     delay?.cancel()
                     guard inside else { return shown = false }
                     delay = Task {
@@ -61,12 +63,53 @@ private struct TipModifier: ViewModifier {
                         guard !Task.isCancelled else { return }
                         shown = true
                     }
-                }
+                })
                 // Clicking means the user knows what it does; get out of the way.
                 .simultaneousGesture(TapGesture().onEnded { delay?.cancel(); shown = false })
                 .anchorPreference(key: TipKey.self, value: .bounds) { shown ? [TipInfo(text: text, anchor: $0)] : [] }
                 .accessibilityHint(text)
         }
+    }
+}
+
+extension View {
+    /// Hover callback that also fires in the menu bar panel (SwiftUI's `onHover` doesn't reliably).
+    func onTrackedHover(_ action: @escaping (Bool) -> Void) -> some View {
+        overlay(HoverTracker(toolTip: nil, onHover: action))
+    }
+}
+
+/// Transparent AppKit view that reports hover via an always-active tracking area (fires even
+/// when the window isn't key) and can carry a native tooltip. Clicks pass straight through.
+struct HoverTracker: NSViewRepresentable {
+    let toolTip: String?
+    let onHover: ((Bool) -> Void)?
+
+    final class TrackingView: NSView {
+        var onHover: ((Bool) -> Void)?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                           owner: self))
+        }
+
+        override func mouseEntered(with event: NSEvent) { onHover?(true) }
+        override func mouseExited(with event: NSEvent) { onHover?(false) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.onHover = onHover
+        view.toolTip = toolTip
+        return view
+    }
+
+    func updateNSView(_ view: TrackingView, context: Context) {
+        view.onHover = onHover
+        view.toolTip = toolTip
     }
 }
 
@@ -193,7 +236,7 @@ final class TooltipPanel {
 }
 
 /// The bubble itself, styled like the theme's display window.
-private struct TipBubble: View {
+struct TipBubble: View {
     let text: String
 
     var body: some View {
@@ -217,7 +260,7 @@ private struct TipBubble: View {
                 shape.fill(HiFi.glass)
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(HiFi.phosphorDim, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: min(6, HiFi.theme.cornerRadius + 2), style: .continuous).strokeBorder(HiFi.phosphorDim, lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
     }
 }

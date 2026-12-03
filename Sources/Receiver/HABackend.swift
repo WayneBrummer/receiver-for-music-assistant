@@ -177,6 +177,8 @@ final class HABackend: MusicBackend {
         )
     }
 
+    func upcoming(for playerId: String) -> NowPlaying? { nil }
+
     func queueState(for playerId: String) -> QueueState? {
         guard let a = states[playerId]?.dict("attributes") else { return nil }
         return QueueState(

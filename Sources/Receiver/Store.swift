@@ -2,6 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 import Foundation
 
+/// App state: the connection to Music Assistant (or Home Assistant), players, cached library
+/// lists, and the Mac's own speaker. Views read from here and call its actions.
 @MainActor
 @Observable
 final class Store {
@@ -13,34 +15,47 @@ final class Store {
     }
 
     let settings = AppSettings()
+    /// Cached browser lists (Liked, Playlists, Radio, containers, searches).
+    let library = Library()
+
     private(set) var status: Status = .connecting
     private(set) var players: [Player] = []
-    private(set) var queueRevision = 0
-    /// Neutral confirmation (e.g. "Added to queue"); `toast` is for errors.
+    private(set) var capabilities = BackendCapabilities(favoriteAnyItem: false, crossfade: false)
+    private(set) var backend: MusicBackend?
+    /// Ticks once a second so progress bars advance.
+    private(set) var tick = Date()
+
+    /// Error message (red); `notice` is a neutral confirmation such as "Added to queue".
+    var toast: String?
     var notice: String?
+    /// Volume shown in the display while the knob is turned; clears itself shortly after.
+    private(set) var volumeReadout: Int?
+
+    /// Queue around the current track for the selected player; `nil` until first loaded.
+    private(set) var queueEntries: [QueueEntry]?
+    private(set) var queueRevision = 0
+
+    /// Mirrors of the Mac player's state, so SwiftUI observes them.
+    private(set) var localPlayerStatus: LocalPlayer.Status = .stopped
+    private(set) var localOutputDevice: String?
+
     /// Click results shown before the server confirms them; see `Optimistic`.
     private var optimistic = Optimistic()
     private var expiryRefresh: Task<Void, Never>?
-    private(set) var capabilities = BackendCapabilities(favoriteAnyItem: false, crossfade: false)
-    private(set) var tick = Date()
-    var toast: String?
-    /// Volume shown in the display while the knob is turned; clears itself shortly after.
-    private(set) var volumeReadout: Int?
     private var readoutClear: Task<Void, Never>?
-
-    private var backend: MusicBackend?
     private var route: Route?
+    private var reconnectTask: Task<Void, Never>?
+    private var ticker: Timer?
+    private var queueOwner: String?
+    private var queueLoading = false
+    private var queueReloadPending = false
+
     private let router = NetworkRouter()
     private let nowPlayingBridge = NowPlayingBridge()
     private let localPlayer = LocalPlayer()
     private var relay: SendspinRelay?
     private let hotKeys = HotKeys()
     private let outputWatcher = OutputDeviceWatcher()
-    /// Mirrors of the Mac player's state, so SwiftUI observes them.
-    private(set) var localPlayerStatus: LocalPlayer.Status = .stopped
-    private(set) var localOutputDevice: String?
-    private var reconnectTask: Task<Void, Never>?
-    private var ticker: Timer?
 
     /// `startServices: false` builds an inert store (no player cleanup, shortcuts, timers or
     /// connection) for rendering previews in tests; attach a backend with `attachForPreview`.
@@ -69,18 +84,26 @@ final class Store {
         reconnect()
     }
 
-    // MARK: Derived state
+    // MARK: - Derived state
 
     var selectedPlayer: Player? { choosePlayer(players, preferred: settings.selectedPlayerId) }
+
     var nowPlaying: NowPlaying? {
         selectedPlayer.flatMap { optimistic.apply(to: backend?.nowPlaying(for: $0.id), player: $0.id) }
     }
+
     var queueState: QueueState? {
         selectedPlayer.flatMap { optimistic.apply(to: backend?.queueState(for: $0.id), player: $0.id) }
     }
+
     var isDirect: Bool { if case .direct = route { true } else { false } }
     var isLocal: Bool { if case .direct(_, local: true) = route { true } else { false } }
     var localPlayerError: String? { localPlayer.lastError }
+
+    /// The selected player is this Mac's own Sendspin speaker.
+    var selectedIsThisMac: Bool {
+        settings.localPlayerEnabled && localPlayerStatus != .stopped && selectedPlayer?.name == settings.localPlayerName
+    }
 
     /// Players that can join the selected player's group (excluding itself).
     var groupCandidates: [Player] {
@@ -88,52 +111,67 @@ final class Store {
         return players.filter { $0.id != sel.id && $0.available && (sel.canGroupWith.isEmpty || sel.canGroupWith.contains($0.id)) }
     }
 
-    // MARK: Connection
+    // MARK: - Connection
 
     /// `force` rebuilds the connection even if the route is unchanged (e.g. after editing a token).
     func reconnect(force: Bool = false) {
         reconnectTask?.cancel()
         if force { status = .connecting }
         ProxyGate.configure(publicURL: URL(string: settings.maPublicURL), secret: settings.maGateSecret)
-        reconnectTask = Task {
+        reconnectTask = Task { [weak self] in
+            guard let self else { return }
             let newRoute = await router.resolve(settings: settings)
             guard !Task.isCancelled else { return }
             if !force, newRoute == route, backend != nil, case .connected = status { return }
-            backend?.disconnect()
-            backend = nil
-            route = newRoute
-            updateLocalPlayer()
-
-            let b: MusicBackend
-            switch newRoute {
-            case .offline:
-                status = settings.maToken.isEmpty && settings.haToken.isEmpty ? .notConfigured : .failed("Offline")
-                players = []
-                return
-            case .direct(let url, _): b = MABackend(baseURL: url, token: settings.maToken)
-            case .homeAssistant(let url): b = HABackend(baseURL: url, token: settings.haToken)
-            }
-            status = .connecting
-            b.onUpdate = { [weak self] in self?.refresh() }
-            b.onDisconnect = { [weak self] error in
-                self?.status = .failed(error?.localizedDescription ?? "Disconnected")
-                self?.backend = nil
-                self?.scheduleRetry()
-            }
-            do {
-                try await b.connect()
-                guard !Task.isCancelled else { return b.disconnect() }
-                backend = b
-                capabilities = b.capabilities
-                status = .connected(b.label)
-                refresh()
-            } catch {
-                guard !Task.isCancelled else { return }
-                b.disconnect()
-                status = .failed(error.localizedDescription)
-                scheduleRetry()
-            }
+            await connect(to: newRoute)
         }
+    }
+
+    private func connect(to newRoute: Route) async {
+        let previous = backend
+        previous?.disconnect()
+        backend = nil
+        route = newRoute
+        updateLocalPlayer()
+
+        guard let b = makeBackend(for: newRoute) else {
+            status = settings.maToken.isEmpty && settings.haToken.isEmpty ? .notConfigured : .failed("Offline")
+            players = []
+            return
+        }
+        status = .connecting
+        do {
+            try await b.connect()
+            guard !Task.isCancelled else { return b.disconnect() }
+            // MA and HA describe library items differently; don't mix their cached lists.
+            if let previous, type(of: previous) != type(of: b) { library.clear() }
+            backend = b
+            capabilities = b.capabilities
+            status = .connected(b.label)
+            refresh()
+        } catch {
+            guard !Task.isCancelled else { return }
+            b.disconnect()
+            status = .failed(error.localizedDescription)
+            scheduleRetry()
+        }
+    }
+
+    private func makeBackend(for route: Route) -> MusicBackend? {
+        let b: MusicBackend
+        switch route {
+        case .offline: return nil
+        case .direct(let url, _): b = MABackend(baseURL: url, token: settings.maToken)
+        case .homeAssistant(let url): b = HABackend(baseURL: url, token: settings.haToken)
+        }
+        b.onUpdate = { [weak self] in self?.refresh() }
+        b.onDisconnect = { [weak self] error in
+            guard let self else { return }
+            status = .failed(error?.localizedDescription ?? "Disconnected")
+            backend = nil
+            scheduleRetry()
+        }
+        return b
     }
 
     /// Shows `backend` as connected without the network router (previews/tests only).
@@ -146,12 +184,14 @@ final class Store {
     }
 
     private func scheduleRetry() {
-        Task {
+        Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
-            if backend == nil { reconnect() }
+            guard let self, backend == nil else { return }
+            reconnect()
         }
     }
 
+    /// Re-derives state after any server update or local prediction.
     private func refresh() {
         let raw = backend?.players ?? []
         if !optimistic.isEmpty, let backend {
@@ -173,6 +213,182 @@ final class Store {
             self?.refresh()
         }
     }
+
+    // MARK: - Lists
+
+    /// Fetches `key` in the background; views show the cached copy meanwhile.
+    func refreshList(_ key: ListKey) {
+        guard let backend else { return }
+        library.refresh(key) {
+            switch key {
+            case .section(let section): try await backend.library(section)
+            case .children(let item): try await backend.children(of: item)
+            case .search(let query): try await backend.search(query)
+            }
+        }
+    }
+
+    /// Reloads the queue window for the selected player, keeping the old list on screen.
+    func refreshQueue() {
+        guard let backend, let id = selectedPlayer?.id else { return }
+        if queueOwner != id {
+            queueOwner = id
+            queueEntries = nil
+        }
+        guard !queueLoading else { return queueReloadPending = true }
+        queueLoading = true
+        Task { [weak self] in
+            let entries = try? await backend.queueItems(player: id)
+            guard let self else { return }
+            queueLoading = false
+            if queueOwner == id { queueEntries = entries ?? queueEntries ?? [] }
+            if queueReloadPending {
+                queueReloadPending = false
+                refreshQueue()
+            }
+        }
+    }
+
+    // MARK: - Playback
+
+    func send(_ cmd: PlayerCommand) {
+        guard let id = selectedPlayer?.id else { return }
+        send(cmd, to: id)
+    }
+
+    func send(_ cmd: PlayerCommand, to playerId: String) {
+        guard let backend else { return }
+        if let player = players.first(where: { $0.id == playerId }) {
+            predict(cmd, on: player, backend: backend)
+            refresh()
+        }
+        Task {
+            do {
+                try await backend.command(cmd, player: playerId)
+            } catch {
+                optimistic.discard(cmd, on: playerId)
+                if case .next = cmd { optimistic.track[playerId] = nil }
+                if case .seek = cmd { optimistic.seek[playerId] = nil }
+                refresh()
+                toast = error.localizedDescription
+            }
+        }
+    }
+
+    private func predict(_ cmd: PlayerCommand, on player: Player, backend: MusicBackend) {
+        switch cmd {
+        case .next:
+            if let upcoming = backend.upcoming(for: player.id) {
+                optimistic.predictTrack(upcoming, on: player, replacing: backend.nowPlaying(for: player.id)?.title)
+            }
+        case .seek(let position):
+            optimistic.predictSeek(position, on: player.id)
+        default:
+            optimistic.predict(cmd, on: player, queue: optimistic.apply(to: backend.queueState(for: player.id), player: player.id))
+        }
+    }
+
+    func play(_ item: MediaItem, mode: EnqueueMode = .play) {
+        guard let player = selectedPlayer, let backend else {
+            toast = "No speaker is online"
+            return
+        }
+        if mode == .play || mode == .replace {
+            let predicted = NowPlaying(
+                title: item.name, artist: item.subtitle, album: nil, imageURL: item.imageURL, duration: nil,
+                elapsed: 0, elapsedAt: .now, uri: item.isContainer ? nil : item.uri,
+                favorite: item.isContainer ? nil : item.favorite
+            )
+            optimistic.predictTrack(predicted, on: player, replacing: backend.nowPlaying(for: player.id)?.title)
+            refresh()
+        }
+        Task {
+            do {
+                try await backend.play(item, on: player.id, mode: mode)
+                switch mode {
+                case .next: notice = "Playing next: \(item.name)"
+                case .add: notice = "Added to queue: \(item.name)"
+                case .play, .replace: break
+                }
+            } catch {
+                optimistic.track[player.id] = nil
+                refresh()
+                toast = error.localizedDescription
+            }
+        }
+    }
+
+    func playQueueIndex(_ index: Int) {
+        guard let id = selectedPlayer?.id else { return }
+        run { try await $0.playQueueIndex(index, player: id) }
+    }
+
+    // MARK: - Likes
+
+    func toggleFavoriteCurrent() {
+        guard let id = selectedPlayer?.id, let backend else { return }
+        let liked = !(nowPlaying?.favorite ?? false)
+        optimistic.predictFavorite(liked, on: id)
+        refresh()
+        Task {
+            do {
+                try await backend.favoriteCurrent(player: id)
+            } catch {
+                optimistic.favorite[id] = nil
+                refresh()
+                toast = error.localizedDescription
+            }
+        }
+    }
+
+    /// Likes/unlikes `item`, updating cached lists (and the current track's heart) immediately.
+    func setFavorite(_ item: MediaItem, _ favorite: Bool) {
+        guard let backend else { return }
+        library.applyFavorite(item, favorite)
+        if let player = selectedPlayer, nowPlaying?.uri == item.uri {
+            optimistic.predictFavorite(favorite, on: player.id)
+            refresh()
+        }
+        Task {
+            do {
+                try await backend.setFavorite(item, favorite)
+            } catch {
+                library.applyFavorite(item, !favorite)
+                toast = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - Speakers and volume
+
+    func group(_ child: String) {
+        guard let target = selectedPlayer?.id else { return }
+        run { try await $0.group(child, into: target) }
+    }
+
+    func ungroup(_ player: String) {
+        run { try await $0.ungroup(player) }
+    }
+
+    func showVolumeReadout(_ level: Int) {
+        volumeReadout = level
+        readoutClear?.cancel()
+        readoutClear = Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled else { return }
+            volumeReadout = nil
+        }
+    }
+
+    /// Changes the selected player's volume (group volume when it leads a group).
+    func nudgeVolume(_ delta: Int) {
+        guard let p = selectedPlayer, let current = p.volumeLevel else { return }
+        let target = min(max(current + delta, 0), 100)
+        send(p.isGroupLeader ? .groupVolume(target) : .volume(target))
+        showVolumeReadout(target)
+    }
+
+    // MARK: - Mac speaker
 
     func updateLocalPlayer() {
         guard settings.localPlayerEnabled, case .direct(let maURL, let local) = route else {
@@ -218,14 +434,7 @@ final class Store {
         backend?.disconnect()
     }
 
-    // MARK: Actions
-
-    private func run(_ op: @escaping (MusicBackend) async throws -> Void) {
-        guard let backend else { return }
-        Task {
-            do { try await op(backend) } catch { toast = error.localizedDescription }
-        }
-    }
+    // MARK: - Shortcuts
 
     /// Global shortcut table; also shown in Settings.
     var hotKeyBindings: [HotKeys.Binding] {
@@ -244,119 +453,12 @@ final class Store {
         if settings.hotKeysEnabled { hotKeys.register(hotKeyBindings) } else { hotKeys.unregister() }
     }
 
-    /// The selected player is this Mac's own Sendspin speaker.
-    var selectedIsThisMac: Bool {
-        settings.localPlayerEnabled && localPlayerStatus != .stopped && selectedPlayer?.name == settings.localPlayerName
-    }
+    // MARK: - Helpers
 
-    func showVolumeReadout(_ level: Int) {
-        volumeReadout = level
-        readoutClear?.cancel()
-        readoutClear = Task {
-            try? await Task.sleep(for: .seconds(1.4))
-            guard !Task.isCancelled else { return }
-            volumeReadout = nil
-        }
-    }
-
-    /// Changes the selected player's volume (group volume when it leads a group).
-    func nudgeVolume(_ delta: Int) {
-        guard let p = selectedPlayer else { return }
-        let current = p.volumeLevel
-        guard let current else { return }
-        let target = min(max(current + delta, 0), 100)
-        send(p.isGroupLeader ? .groupVolume(target) : .volume(target))
-        showVolumeReadout(target)
-    }
-
-    func send(_ cmd: PlayerCommand) {
-        guard let id = selectedPlayer?.id else { return }
-        send(cmd, to: id)
-    }
-
-    func send(_ cmd: PlayerCommand, to playerId: String) {
+    private func run(_ op: @escaping (MusicBackend) async throws -> Void) {
         guard let backend else { return }
-        if let player = players.first(where: { $0.id == playerId }) {
-            optimistic.predict(cmd, on: player, queue: optimistic.apply(to: backend.queueState(for: playerId), player: playerId))
-            refresh()
-        }
         Task {
-            do {
-                try await backend.command(cmd, player: playerId)
-            } catch {
-                optimistic.discard(cmd, on: playerId)
-                refresh()
-                toast = error.localizedDescription
-            }
+            do { try await op(backend) } catch { toast = error.localizedDescription }
         }
-    }
-
-    func play(_ item: MediaItem, mode: EnqueueMode = .play) {
-        guard let id = selectedPlayer?.id else {
-            toast = "No speaker is online"
-            return
-        }
-        run { [weak self] backend in
-            try await backend.play(item, on: id, mode: mode)
-            switch mode {
-            case .next: self?.notice = "Playing next: \(item.name)"
-            case .add: self?.notice = "Added to queue: \(item.name)"
-            case .play, .replace: break
-            }
-        }
-    }
-
-    func toggleFavoriteCurrent() {
-        guard let id = selectedPlayer?.id, let backend else { return }
-        optimistic.predictFavorite(!(nowPlaying?.favorite ?? false), on: id)
-        refresh()
-        Task {
-            do {
-                try await backend.favoriteCurrent(player: id)
-            } catch {
-                optimistic.favorite[id] = nil
-                refresh()
-                toast = error.localizedDescription
-            }
-        }
-    }
-
-    func setFavorite(_ item: MediaItem, _ favorite: Bool) async throws {
-        guard let backend else { throw BackendError("Not connected") }
-        try await backend.setFavorite(item, favorite)
-    }
-
-    func group(_ child: String) {
-        guard let target = selectedPlayer?.id else { return }
-        run { try await $0.group(child, into: target) }
-    }
-
-    func ungroup(_ player: String) {
-        run { try await $0.ungroup(player) }
-    }
-
-    func playQueueIndex(_ index: Int) {
-        guard let id = selectedPlayer?.id else { return }
-        run { try await $0.playQueueIndex(index, player: id) }
-    }
-
-    func library(_ section: LibrarySection) async throws -> [MediaItem] {
-        guard let backend else { throw BackendError("Not connected") }
-        return try await backend.library(section)
-    }
-
-    func children(of item: MediaItem) async throws -> [MediaItem] {
-        guard let backend else { throw BackendError("Not connected") }
-        return try await backend.children(of: item)
-    }
-
-    func search(_ query: String) async throws -> [MediaItem] {
-        guard let backend else { throw BackendError("Not connected") }
-        return try await backend.search(query)
-    }
-
-    func queueItems() async throws -> [QueueEntry] {
-        guard let backend, let id = selectedPlayer?.id else { return [] }
-        return try await backend.queueItems(player: id)
     }
 }
